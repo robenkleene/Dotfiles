@@ -17,13 +17,15 @@ if [[ -d "$agents_source" ]]; then
   done
 fi
 
-executable_path=$(command -v -- "claude")
-
 if [[ -f "$HOME/.robenkleene" ]]; then
   if ! command -v claude &> /dev/null; then
     curl -fsSL https://claude.ai/install.sh | bash
   fi
 fi
+
+# `|| true` because `set -e` would otherwise exit here when `claude` isn't
+# installed
+executable_path=$(command -v -- "claude" || true)
 
 # if [[ "$executable_path" != "$HOME/.brew/bin/claude" ]]; then
 if [[ "$executable_path" != "$HOME/.local/bin/claude" ]]; then
