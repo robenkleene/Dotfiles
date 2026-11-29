@@ -1,0 +1,436 @@
+#!/usr/bin/env python3
+"""MCP relay in front of the Cinema 4D Agent, run by `rk-c4d-agent mcp`.
+
+Usage:
+    rk-c4d-agent-relay.py <path-to-rk-c4d-agent>
+
+A client starts one relay per session and talks MCP to it over stdio. The relay
+answers the handshake and the tool list from a cache, so a session connects
+whether or not the Agent is running, and a session that never uses Cinema 4D
+costs nothing. On the first tool call it starts the Agent, takes the lock, and
+connects to the Agent through `rk-c4d-agent upstream`, which is Maxon's own
+stdio relay run on the Mac.
+
+Every tool call goes through the lock, so sessions take turns even when they
+don't know about each other. A session that's busy elsewhere gets a tool error
+saying so, and waits its turn with `rk-c4d-agent lock --wait`. After a few idle
+minutes the relay saves the session's document into the session's folder on
+the Mac and releases the lock, so a session waiting on its user doesn't block
+the others. When the session comes back, the relay reopens its document if
+another session used the Agent in between.
+
+Taking the lock leaves the Agent with exactly one document open, the session's
+own. That's how the relay tells whether its document is still the active one,
+since `list_documents` doesn't say which document is active.
+"""
+
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+# How long a session can go without a tool call before it gives up the lock.
+# Polling a render counts as a call, and a call in progress is never idle.
+IDLE_SECONDS = int(os.environ.get("C4D_AGENT_IDLE", "300"))
+SAVE_NAME = "session.c4d"
+CACHE_PATH = os.path.join(
+    os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),
+    "rk-c4d-agent",
+    "server.json",
+)
+LOCK_BUSY = 75
+DEFAULT_INIT = {
+    "protocolVersion": "2025-06-18",
+    "capabilities": {},
+    "clientInfo": {"name": "rk-c4d-agent", "version": "1"},
+}
+INSTRUCTIONS_NOTE = (
+    "\n\nThis server is shared with other Claude sessions through "
+    "`rk-c4d-agent`, which gives the Agent to one session at a time. Follow any "
+    "`[rk-c4d-agent]` notice in a tool result. Every path is on the Mac running "
+    "the Agent: write files under the folder `rk-c4d-agent dir` prints."
+)
+
+
+def log(message):
+    sys.stderr.write("[rk-c4d-agent] " + message + "\n")
+    sys.stderr.flush()
+
+
+class UpstreamError(Exception):
+    pass
+
+
+class ToolError(Exception):
+    pass
+
+
+class Relay:
+    def __init__(self, script):
+        self.script = script
+        self.out_lock = threading.Lock()
+        # Held for every tool call and for releasing the lock, so the idle
+        # release never runs in the middle of a call
+        self.turn = threading.RLock()
+        self.upstream = None
+        self.next_id = 0
+        self.client_init = None
+        self.cache_refreshed = False
+        self.holding = False
+        # Why the workspace has to be checked before the next call: "acquired"
+        # after taking the lock, "suspect" after an upstream failure
+        self.check = None
+        self.used = False
+        self.saved = False
+        self.folder = None
+        self.agent_session = None
+        self.last_activity = time.time()
+        # Pin the session id while the session's `claude` process is still an
+        # ancestor, since an unlock at exit can run after it's gone
+        result = self.run("whoami")
+        if result.returncode == 0:
+            os.environ["RK_C4D_AGENT_SESSION"] = result.stdout.strip()
+
+    # Plumbing
+
+    def run(self, *args):
+        return subprocess.run(
+            [self.script, *args],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+        )
+
+    def run_checked(self, *args):
+        result = self.run(*args)
+        if result.returncode != 0:
+            raise RuntimeError(
+                result.stderr.strip() or "`rk-c4d-agent %s` failed" % " ".join(args)
+            )
+        return result.stdout.strip()
+
+    def write(self, message):
+        line = json.dumps(message, separators=(",", ":")) + "\n"
+        with self.out_lock:
+            sys.stdout.write(line)
+            sys.stdout.flush()
+
+    def respond(self, request_id, result):
+        self.write({"jsonrpc": "2.0", "id": request_id, "result": result})
+
+    def respond_text(self, request_id, text):
+        self.respond(
+            request_id,
+            {
+                "content": [{"type": "text", "text": "[rk-c4d-agent] " + text}],
+                "isError": True,
+            },
+        )
+
+    # Upstream
+
+    def upstream_alive(self):
+        return self.upstream is not None and self.upstream.poll() is None
+
+    def ensure_upstream(self):
+        if self.upstream_alive():
+            return
+        self.upstream = subprocess.Popen(
+            [self.script, "upstream"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+            bufsize=1,
+        )
+        init = self.request("initialize", self.client_init or DEFAULT_INIT)
+        self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        if not self.cache_refreshed:
+            tools = self.request("tools/list", {})
+            self.save_cache({"initialize": init, "tools": tools})
+            self.cache_refreshed = True
+
+    def send(self, message):
+        try:
+            self.upstream.stdin.write(json.dumps(message) + "\n")
+            self.upstream.stdin.flush()
+        except (BrokenPipeError, OSError) as error:
+            raise UpstreamError("lost the connection to the Agent (%s)" % error)
+
+    def exchange(self, message):
+        """Send a request upstream and return its reply."""
+        self.send(message)
+        while True:
+            line = self.upstream.stdout.readline()
+            if not line:
+                raise UpstreamError("lost the connection to the Agent")
+            try:
+                reply = json.loads(line)
+            except ValueError:
+                continue
+            if reply.get("id") == message["id"]:
+                return reply
+
+    def request(self, method, params):
+        self.next_id += 1
+        reply = self.exchange(
+            {
+                "jsonrpc": "2.0",
+                "id": "rk-c4d-agent-%d" % self.next_id,
+                "method": method,
+                "params": params,
+            }
+        )
+        if "error" in reply:
+            raise UpstreamError(reply["error"].get("message", str(reply["error"])))
+        return reply["result"]
+
+    def tool(self, name, arguments=None):
+        result = self.request("tools/call", {"name": name, "arguments": arguments or {}})
+        if result.get("isError"):
+            text = " ".join(c.get("text", "") for c in result.get("content", []))
+            raise ToolError("%s failed: %s" % (name, text))
+        if "structuredContent" in result:
+            return result["structuredContent"]
+        return json.loads(result["content"][0]["text"])
+
+    # Cache
+
+    def load_cache(self):
+        try:
+            with open(CACHE_PATH, encoding="utf-8") as handle:
+                return json.load(handle)
+        except (OSError, ValueError):
+            return None
+
+    def save_cache(self, cache):
+        os.makedirs(os.path.dirname(CACHE_PATH), exist_ok=True)
+        temporary = CACHE_PATH + ".%d" % os.getpid()
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump(cache, handle)
+        os.replace(temporary, CACHE_PATH)
+
+    def cached(self, key):
+        cache = self.load_cache()
+        if cache is None or key not in cache:
+            # Only the first session ever, or the first after the cache was
+            # removed, waits for the Agent here
+            with self.turn:
+                self.run_checked("start")
+                self.ensure_upstream()
+            cache = self.load_cache()
+        return cache[key]
+
+    # Lock and workspace
+
+    def acquire(self):
+        """Take the lock, returning a message for the client if it's busy."""
+        if self.holding:
+            return None
+        result = self.run("lock")
+        if result.returncode == LOCK_BUSY:
+            status = self.run("status").stdout.strip()
+            return (
+                "The Cinema 4D Agent is in use by another Claude session. Wait "
+                "for your turn by running `rk-c4d-agent lock --wait 86400` as a "
+                "background command, and retry this call once it exits. Do any "
+                "other work in the meantime.\n\n" + status
+            )
+        if result.returncode != 0:
+            raise RuntimeError(result.stderr.strip() or "`rk-c4d-agent lock` failed")
+        self.holding = True
+        self.check = "acquired"
+        self.last_activity = time.time()
+        return None
+
+    def documents(self):
+        return self.tool("list_documents")["documents"]
+
+    def is_ours(self, document):
+        return document["path"] == self.folder and document["name"] == SAVE_NAME
+
+    def keep_only(self, index):
+        for document in sorted(self.documents(), key=lambda d: d["index"], reverse=True):
+            if document["index"] != index:
+                self.tool("close_document", {"index": document["index"], "force": True})
+
+    def prepare(self):
+        """Get the workspace ready for the next call, returning a message for
+        the client when its handles are stale."""
+        if self.check is None:
+            return None
+        self.run_checked("start")
+        self.ensure_upstream()
+        if self.folder is None:
+            self.folder = self.run_checked("dir")
+        agent_session = self.tool("ping")["session_id"]
+        restarted = agent_session != self.agent_session
+        if self.check == "suspect" and not restarted:
+            self.check = None
+            return None
+        if self.check == "acquired" and not restarted:
+            documents = self.documents()
+            if len(documents) == 1 and self.is_ours(documents[0]):
+                # Nobody else used the Agent since this session released it
+                self.check = None
+                return None
+        # Start over with one empty document, then bring back the session's
+        # own if it was saved
+        self.keep_only(self.tool("new_document", {"activate": True})["index"])
+        message = None
+        if self.saved:
+            self.tool("open_document", {"path": self.folder + "/" + SAVE_NAME})
+            ours = [d for d in self.documents() if self.is_ours(d)]
+            self.keep_only(ours[0]["index"])
+            if self.used:
+                message = (
+                    "Your document left the Cinema 4D Agent since your last call, "
+                    "because another Claude session used it or it restarted. It "
+                    "was reopened from %s, as of when it was last saved. Every "
+                    "handle from before is stale, so list the entities again, "
+                    "then retry this call." % (self.folder + "/" + SAVE_NAME)
+                )
+        elif self.used:
+            message = (
+                "The Cinema 4D Agent restarted since your last call, before your "
+                "document was saved, so an empty document is open. Every handle "
+                "from before is stale."
+            )
+        self.agent_session = agent_session
+        self.check = None
+        return message
+
+    def release(self):
+        with self.turn:
+            if not self.holding:
+                return
+            if self.used and self.folder and self.upstream_alive():
+                try:
+                    self.tool(
+                        "save_document",
+                        {"path": self.folder + "/" + SAVE_NAME, "overwrite": True},
+                    )
+                    self.saved = True
+                except (ToolError, UpstreamError) as error:
+                    log("couldn't save the document before releasing the lock: %s" % error)
+            self.run("unlock")
+            self.holding = False
+
+    def watch_idle(self):
+        while True:
+            time.sleep(15)
+            if self.holding and time.time() - self.last_activity > IDLE_SECONDS:
+                self.release()
+
+    # Client requests
+
+    def call_tool(self, message):
+        request_id = message["id"]
+        with self.turn:
+            try:
+                busy = self.acquire()
+                if busy:
+                    self.respond_text(request_id, busy)
+                    return
+                notice = self.prepare()
+            except (RuntimeError, ToolError, UpstreamError) as error:
+                self.check = self.check or "suspect"
+                self.respond_text(request_id, "Couldn't get the Cinema 4D Agent ready: %s" % error)
+                return
+            if notice:
+                self.respond_text(request_id, notice)
+                return
+            try:
+                reply = self.exchange(message)
+            except UpstreamError as error:
+                self.check = "suspect"
+                self.respond_text(request_id, str(error) + ", retry this call")
+                return
+            if "error" in reply:
+                # Usually the Agent went away, so restart it now, and say so
+                # in place of the bare connection error
+                self.check = "suspect"
+                try:
+                    notice = self.prepare()
+                except (RuntimeError, ToolError, UpstreamError) as error:
+                    log("couldn't recover the Agent: %s" % error)
+                    notice = None
+                if notice:
+                    self.respond_text(request_id, notice)
+                    return
+            self.used = True
+            self.last_activity = time.time()
+            self.write(reply)
+
+    def handle(self, message):
+        method = message.get("method")
+        request_id = message.get("id")
+        # Notifications need no answer, and the relay does its own handshake
+        # with the Agent
+        if method is None or request_id is None:
+            return
+        if method == "initialize":
+            self.client_init = message.get("params")
+            init = dict(self.cached("initialize"))
+            init["instructions"] = init.get("instructions", "") + INSTRUCTIONS_NOTE
+            self.respond(request_id, init)
+        elif method == "ping":
+            self.respond(request_id, {})
+        elif method == "tools/list":
+            self.respond(request_id, self.cached("tools"))
+        elif method == "tools/call":
+            self.call_tool(message)
+        else:
+            self.write(
+                {
+                    "jsonrpc": "2.0",
+                    "id": request_id,
+                    "error": {"code": -32601, "message": "method not found: %s" % method},
+                }
+            )
+
+    def serve(self):
+        threading.Thread(target=self.watch_idle, daemon=True).start()
+        while True:
+            line = sys.stdin.readline()
+            if not line:
+                return
+            try:
+                message = json.loads(line)
+            except ValueError:
+                continue
+            try:
+                self.handle(message)
+            except Exception as error:
+                log("failed to handle %s: %s" % (message.get("method"), error))
+                if message.get("id") is not None:
+                    self.write(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": message["id"],
+                            "error": {"code": -32603, "message": str(error)},
+                        }
+                    )
+
+
+def main(argv):
+    if len(argv) != 1:
+        log("usage: rk-c4d-agent-relay.py <path-to-rk-c4d-agent>")
+        return 64
+    relay = Relay(argv[0])
+    # Exit through `finally` on a signal too, so the lock is released
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    signal.signal(signal.SIGHUP, lambda *_: sys.exit(129))
+    try:
+        relay.serve()
+    finally:
+        relay.release()
+        if relay.upstream_alive():
+            relay.upstream.terminate()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

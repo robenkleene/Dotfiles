@@ -4,15 +4,18 @@
 # holding the Agentic license, for MCP clients such as Claude Code.
 #
 # Usage:
-#     rk-c4d-agent.sh start                 # start the Agent and the tunnel if needed
+#     rk-c4d-agent.sh mcp                   # the MCP server to register with clients
 #     rk-c4d-agent.sh status
 #     rk-c4d-agent.sh lock [--wait <seconds>]
 #     rk-c4d-agent.sh unlock
+#     rk-c4d-agent.sh dir                   # this session's folder on the Mac
+#     rk-c4d-agent.sh start
 #     rk-c4d-agent.sh stop
-#     rk-c4d-agent.sh token                 # print the MCP access token
 #
-# The Agent's MCP server only listens on the Mac's loopback interface, so from
-# any other machine it's reached through an SSH tunnel on the same port.
+# `mcp` runs a relay (`nobin/rk-c4d-agent-relay.py`) that answers the MCP
+# handshake itself, and only starts the Agent and takes the lock when a tool is
+# first called. It reaches the Agent's MCP server, which only listens on the
+# Mac's loopback interface, through Maxon's own stdio relay run over SSH.
 #
 # A license runs one Agent, and every MCP tool acts on its active document, so
 # two clients working at once switch documents under each other and invalidate
@@ -38,12 +41,13 @@ mac_script=$(
   cat <<'EOF'
 set -euo pipefail
 agent="/Applications/Maxon Cinema 4D 2027/Cinema 4D Agent.app/Contents/MacOS/Cinema 4D Agent"
+relay="/Applications/Maxon Cinema 4D 2027/resource/mxn_plugins/mcp_adapter/scripts/stdio_relay.py"
 state="$HOME/Library/Caches/rk-c4d-agent"
 log="$HOME/Library/Logs/rk-c4d-agent.log"
 command=$1
 port=$2
 shift 2
-mkdir -p "$state"
+mkdir -p "$state/waiting"
 
 listening() {
   lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1
@@ -51,6 +55,15 @@ listening() {
 
 agent_pid() {
   pgrep -f "$agent" | head -n 1 || true
+}
+
+# Holder files are three lines: the holder's id, its working directory, and
+# when it started holding or waiting
+describe() {
+  local file=$1
+  local id cwd since
+  { read -r id; read -r cwd; read -r since; } <"$file" || return 0
+  echo "$id for $((($(date +%s) - since) / 60))m, in $cwd"
 }
 
 case "$command" in
@@ -93,9 +106,22 @@ case "$command" in
     else
       echo "agent: running (pid $pid), MCP not listening on port $port"
     fi
+    if [[ -f $state/lock/holder ]]; then
+      echo "lock: $(describe "$state/lock/holder")"
+    else
+      echo "lock: free"
+    fi
+    for file in "$state/waiting"/*; do
+      [[ -f $file ]] && echo "waiting: $(describe "$file")"
+    done
     ;;
-  token)
-    cat "$HOME/Library/Preferences/Maxon/Maxon Cinema 4D 2027_"*_m/prefs/mcp/token
+  upstream)
+    token=$(echo "$HOME/Library/Preferences/Maxon/Maxon Cinema 4D 2027_"*_m/prefs/mcp/token)
+    exec /usr/bin/python3 "$relay" "http://127.0.0.1:$port/mcp" --token-file "$token"
+    ;;
+  dir)
+    mkdir -p "/tmp/c4d-agent/$1"
+    echo "/tmp/c4d-agent/$1"
     ;;
   hostname)
     hostname -s
@@ -105,68 +131,56 @@ case "$command" in
     [[ $(ps -o comm= -p "$1" 2>/dev/null) == *claude ]]
     ;;
   lock-read)
-    cat "$state/lock/holder" 2>/dev/null || true
+    head -n 1 "$state/lock/holder" 2>/dev/null || true
     ;;
   lock-take)
     mkdir "$state/lock" 2>/dev/null || exit 1
-    echo "$1" >"$state/lock/holder"
+    printf '%s\n%s\n%s\n' "$1" "$2" "$(date +%s)" >"$state/lock/holder"
     ;;
   lock-steal)
     # Replace the holder only if it's still the stale one that was checked, so
     # two callers taking over the same stale lock can't both win
     mkdir "$state/steal" 2>/dev/null || exit 1
     trap 'rmdir "$state/steal"' EXIT
-    [[ $(cat "$state/lock/holder" 2>/dev/null) == "$1" ]] || exit 1
-    echo "$2" >"$state/lock/holder"
+    [[ $(head -n 1 "$state/lock/holder" 2>/dev/null) == "$1" ]] || exit 1
+    printf '%s\n%s\n%s\n' "$2" "$3" "$(date +%s)" >"$state/lock/holder"
     ;;
   lock-release)
-    if [[ $(cat "$state/lock/holder" 2>/dev/null) == "$1" ]]; then
+    if [[ $(head -n 1 "$state/lock/holder" 2>/dev/null) == "$1" ]]; then
       rm -rf "$state/lock"
     fi
+    ;;
+  wait-add)
+    printf '%s\n%s\n%s\n' "$1" "$2" "$(date +%s)" >"$state/waiting/$1"
+    ;;
+  wait-remove)
+    rm -f "$state/waiting/$1"
     ;;
 esac
 EOF
 )
 
 usage() {
-  echo "usage: $script_name start | status | lock [--wait <seconds>] | unlock | stop | token" >&2
+  echo "usage: $script_name mcp | status | lock [--wait <seconds>] | unlock | dir | start | stop" >&2
 }
 
 # Run on this machine when it's the Mac with the Agent installed
 is_mac=false
 [[ -x "$agent" ]] && is_mac=true
 
+# Arguments go through the remote shell, so they're quoted for it, since the
+# working directories passed for the lock can hold spaces
 on_mac() {
   if $is_mac; then
     bash -s -- "$1" "$port" "${@:2}" <<<"$mac_script"
   else
-    ssh -o BatchMode=yes "$host" bash -s -- "$1" "$port" "${@:2}" <<<"$mac_script"
+    ssh -o BatchMode=yes "$host" "bash -s -- $(printf '%q ' "$1" "$port" "${@:2}")" <<<"$mac_script"
   fi
 }
 
-tunnel_up() {
-  nc -z 127.0.0.1 "$port" 2>/dev/null
-}
-
-start_tunnel() {
-  tunnel_up && return 0
-  # A concurrent caller may win the port, which `ExitOnForwardFailure` turns
-  # into a failure here, so check again rather than trusting the exit status.
-  # The forward binds only `127.0.0.1`, since with `localhost` concurrent
-  # callers each bind one of IPv4 and IPv6, and both count as success.
-  ssh -f -N -o BatchMode=yes -o ExitOnForwardFailure=yes \
-    -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
-    -L "127.0.0.1:$port:127.0.0.1:$port" "$host" 2>/dev/null || true
-  for _ in 1 2 3 4 5; do
-    tunnel_up && return 0
-    sleep 1
-  done
-  echo "error: couldn't open the tunnel to $host on port $port" >&2
-  return 1
-}
-
 # The Claude session a lock belongs to is the nearest `claude` ancestor, since
-# each command a session runs is a new shell under the same `claude` process
+# each command a session runs is a new shell under the same `claude` process,
+# and so is the MCP relay
 claude_pid() {
   local pid=$$
   while [[ $pid -gt 1 ]]; do
@@ -178,6 +192,16 @@ claude_pid() {
   done
   echo "error: not running inside a Claude session, so there's no session to hold the lock" >&2
   return 1
+}
+
+# The relay pins its session's id in `RK_C4D_AGENT_SESSION` when it starts,
+# since by the time it releases the lock at exit, `claude` may be gone
+session_id() {
+  if [[ -n ${RK_C4D_AGENT_SESSION:-} ]]; then
+    echo "$RK_C4D_AGENT_SESSION"
+  else
+    echo "$(hostname -s):$(claude_pid)"
+  fi
 }
 
 holder_alive() {
@@ -200,11 +224,12 @@ lock() {
     wait=${2:?--wait needs a number of seconds}
   fi
   local me
-  me="$(hostname -s):$(claude_pid)"
+  me=$(session_id)
   local deadline=$((SECONDS + wait))
   local holder
+  local waiting=false
   while true; do
-    if on_mac lock-take "$me"; then
+    if on_mac lock-take "$me" "$PWD"; then
       echo "locked by $me"
       return 0
     fi
@@ -215,7 +240,7 @@ lock() {
     fi
     # An empty holder is a lock being taken or released right now
     if [[ -n $holder ]] && ! holder_alive "$holder"; then
-      if on_mac lock-steal "$holder" "$me"; then
+      if on_mac lock-steal "$holder" "$me" "$PWD"; then
         echo "locked by $me, taking over from $holder, which has exited"
         return 0
       fi
@@ -225,33 +250,52 @@ lock() {
       echo "error: the Cinema 4D Agent is locked by another Claude session, $holder" >&2
       return 75
     fi
+    if ! $waiting; then
+      waiting=true
+      on_mac wait-add "$me" "$PWD"
+      # The trap runs after this function's locals are gone, so the id is
+      # expanded into it now. Signals exit too, so the trap still runs.
+      trap "on_mac wait-remove $(printf '%q' "$me")" EXIT
+      trap 'exit 143' TERM INT HUP
+    fi
     sleep 10
   done
 }
 
 case "${1:-}" in
+  mcp)
+    script=$(realpath -- "$0")
+    exec python3 -I "$(dirname -- "$script")/nobin/rk-c4d-agent-relay.py" "$script"
+    ;;
+  upstream)
+    # Maxon's stdio relay to the Agent's MCP server, for the relay to talk to.
+    # Its stdin carries the MCP messages, so the Mac script goes in as an
+    # argument instead.
+    if $is_mac; then
+      exec bash -c "$mac_script" "$script_name" upstream "$port"
+    else
+      exec ssh -o BatchMode=yes -o ServerAliveInterval=30 "$host" \
+        "bash -c $(printf '%q' "$mac_script") $script_name upstream $port"
+    fi
+    ;;
+  whoami)
+    session_id
+    ;;
   start)
     on_mac start
-    $is_mac || start_tunnel
-    echo "ready on 127.0.0.1:$port"
     ;;
   status)
     on_mac status
-    if ! $is_mac; then
-      if tunnel_up; then
-        echo "tunnel: up on 127.0.0.1:$port"
-      else
-        echo "tunnel: down"
-      fi
-    fi
-    holder=$(on_mac lock-read)
-    echo "lock: ${holder:-free}"
     ;;
   lock)
     lock "${@:2}"
     ;;
   unlock)
-    on_mac lock-release "$(hostname -s):$(claude_pid)"
+    on_mac lock-release "$(session_id)"
+    ;;
+  dir)
+    id=$(session_id)
+    on_mac dir "${id/:/-}"
     ;;
   stop)
     holder=$(on_mac lock-read)
@@ -260,10 +304,6 @@ case "${1:-}" in
       exit 75
     fi
     on_mac stop
-    $is_mac || pkill -f -- "-L 127.0.0.1:$port:127.0.0.1:$port $host" || true
-    ;;
-  token)
-    on_mac token
     ;;
   -h | --help)
     usage
