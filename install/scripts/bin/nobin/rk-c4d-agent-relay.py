@@ -42,6 +42,9 @@ CACHE_PATH = os.path.join(
     "server.json",
 )
 LOCK_BUSY = 75
+# How often a working session marks its lock as used. Anyone can take over a
+# lock that's gone 10 minutes without it, so this keeps well inside that.
+TOUCH_SECONDS = 60
 DEFAULT_INIT = {
     "protocolVersion": "2025-06-18",
     "capabilities": {},
@@ -88,6 +91,7 @@ class Relay:
         self.folder = None
         self.agent_session = None
         self.last_activity = time.time()
+        self.touched_at = 0
         # Pin the session id while the session's `claude` process is still an
         # ancestor, since an unlock at exit can run after it's gone
         result = self.run("whoami")
@@ -225,8 +229,23 @@ class Relay:
 
     # Lock and workspace
 
+    def touch(self):
+        """Mark the lock as used, and notice if another session took it over
+        because it went unused too long."""
+        if time.time() - self.touched_at < TOUCH_SECONDS:
+            return
+        result = self.run("touch")
+        if result.returncode == 0:
+            self.touched_at = time.time()
+        elif result.returncode == 1:
+            log("lost the lock to another session")
+            self.holding = False
+        # Anything else is a failed connection, so try again on the next call
+
     def acquire(self):
         """Take the lock, returning a message for the client if it's busy."""
+        if self.holding:
+            self.touch()
         if self.holding:
             return None
         # Anything but taken or busy is a failed connection, so try again
@@ -248,6 +267,7 @@ class Relay:
         self.holding = True
         self.check = "acquired"
         self.last_activity = time.time()
+        self.touched_at = time.time()
         return None
 
     def documents(self):
@@ -299,9 +319,11 @@ class Relay:
                 )
         elif self.used:
             message = (
-                "The Cinema 4D Agent restarted since your last call, before your "
-                "document was saved, so an empty document is open. Every handle "
-                "from before is stale."
+                "Your document left the Cinema 4D Agent since your last call, "
+                "before it was ever saved, because the Agent restarted or "
+                "another Claude session took over after this one went 10 "
+                "minutes without using it. An empty document is open, and every "
+                "handle from before is stale."
             )
         self.agent_session = agent_session
         self.check = None

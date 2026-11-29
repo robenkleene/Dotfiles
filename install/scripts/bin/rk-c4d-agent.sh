@@ -21,7 +21,10 @@
 # two clients working at once switch documents under each other and invalidate
 # each other's handles. `lock` gives the Agent to one Claude session at a time.
 # The lock names the session's `claude` process, so a lock left behind by a
-# session that has exited is taken over instead of blocking forever.
+# session that has exited is taken over instead of blocking forever. So is a
+# lock nobody has used for 10 minutes, e.g., one a session took and then never
+# called a tool with, since the relay marks the lock as used at least every
+# few minutes for as long as it's working.
 #
 # Environment:
 #     C4D_AGENT_HOST   the Mac running the Agent (default: mac-mini)
@@ -33,6 +36,8 @@ host=${C4D_AGENT_HOST:-mac-mini}
 port=${C4D_AGENT_PORT:-5560}
 agent="/Applications/Maxon Cinema 4D 2027/Cinema 4D Agent.app/Contents/MacOS/Cinema 4D Agent"
 script_name=$(basename -- "$0")
+# Seconds without the lock being marked as used before anyone can take it over
+lock_expiry=600
 # Every call shares one connection to the Mac, since each new one costs about
 # half a second, and many waiting sessions opening connections at once run into
 # `sshd`'s `MaxStartups` limit, which drops connections at random
@@ -64,6 +69,21 @@ listening() {
 
 agent_pid() {
   pgrep -f "$agent" | head -n 1 || true
+}
+
+# Serializes changes to an existing lock's holder file, waiting out a caller
+# that holds the guard, and clearing one left behind by a caller that died
+guard() {
+  local tries=0
+  until mkdir "$state/guard" 2>/dev/null; do
+    if [[ -n $(find "$state/guard" -maxdepth 0 -mmin +1 2>/dev/null) ]]; then
+      rmdir "$state/guard" 2>/dev/null || true
+    fi
+    tries=$((tries + 1))
+    ((tries < 50)) || exit 1
+    sleep 0.2
+  done
+  trap 'rmdir "$state/guard"' EXIT
 }
 
 # Holder files are three lines: the holder's id, its working directory, and
@@ -150,15 +170,32 @@ case "$command" in
     mkdir "$state/lock" 2>/dev/null || exit 1
     printf '%s\n%s\n%s\n' "$1" "$2" "$(date +%s)" >"$state/lock/holder"
     ;;
+  lock-age)
+    # Seconds since the holder last marked the lock as used
+    if [[ -f $state/lock/holder ]]; then
+      echo $(($(date +%s) - $(stat -f %m "$state/lock/holder")))
+    fi
+    ;;
   lock-steal)
-    # Replace the holder only if it's still the stale one that was checked, so
-    # two callers taking over the same stale lock can't both win
-    mkdir "$state/steal" 2>/dev/null || exit 1
-    trap 'rmdir "$state/steal"' EXIT
+    # Replace the holder only if it's still the stale one that was checked,
+    # and, when taking over for age, still unused for `$4` seconds, so two
+    # callers taking over the same lock can't both win, and a holder that
+    # marks it as used just in time keeps it
+    guard
     [[ $(head -n 1 "$state/lock/holder" 2>/dev/null) == "$1" ]] || exit 1
+    if [[ -n ${4:-} ]]; then
+      (($(date +%s) - $(stat -f %m "$state/lock/holder") > $4)) || exit 1
+    fi
     printf '%s\n%s\n%s\n' "$2" "$3" "$(date +%s)" >"$state/lock/holder"
     ;;
+  lock-touch)
+    # Mark the lock as used, exiting 1 if it's no longer `$1`'s
+    guard
+    [[ $(head -n 1 "$state/lock/holder" 2>/dev/null) == "$1" ]] || exit 1
+    touch "$state/lock/holder"
+    ;;
   lock-release)
+    guard
     if [[ $(head -n 1 "$state/lock/holder" 2>/dev/null) == "$1" ]]; then
       rm -rf "$state/lock"
     fi
@@ -247,6 +284,7 @@ lock() {
   me=$(session_id)
   local deadline=$((SECONDS + wait))
   local holder
+  local age
   local waiting=false
   while true; do
     if on_mac lock-take "$me" "$PWD"; then
@@ -264,6 +302,12 @@ lock() {
     elif [[ -n $holder ]] && ! holder_alive "$holder"; then
       if on_mac lock-steal "$holder" "$me" "$PWD"; then
         echo "locked by $me, taking over from $holder, which has exited"
+        return 0
+      fi
+      continue
+    elif [[ -n $holder ]] && age=$(on_mac lock-age) && ((${age:-0} > lock_expiry)); then
+      if on_mac lock-steal "$holder" "$me" "$PWD" "$lock_expiry"; then
+        echo "locked by $me, taking over from $holder, which hadn't used it for $((age / 60))m"
         return 0
       fi
       continue
@@ -314,6 +358,10 @@ case "${1:-}" in
     ;;
   unlock)
     on_mac lock-release "$(session_id)"
+    ;;
+  touch)
+    # Mark this session's lock as used, exiting 1 if it no longer holds it
+    on_mac lock-touch "$(session_id)"
     ;;
   dir)
     id=$(session_id)
