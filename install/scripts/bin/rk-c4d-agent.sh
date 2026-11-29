@@ -33,6 +33,15 @@ host=${C4D_AGENT_HOST:-mac-mini}
 port=${C4D_AGENT_PORT:-5560}
 agent="/Applications/Maxon Cinema 4D 2027/Cinema 4D Agent.app/Contents/MacOS/Cinema 4D Agent"
 script_name=$(basename -- "$0")
+# Every call shares one connection to the Mac, since each new one costs about
+# half a second, and many waiting sessions opening connections at once run into
+# `sshd`'s `MaxStartups` limit, which drops connections at random
+ssh_options=(
+  -o BatchMode=yes
+  -o ControlMaster=auto
+  -o "ControlPath=$HOME/.ssh/rk-c4d-agent-%C"
+  -o ControlPersist=10m
+)
 
 # Everything that has to run on the Mac, as one script so it can be sent over
 # `ssh` on stdin. It runs under macOS's `/bin/bash` 3.2, so it avoids anything
@@ -128,7 +137,11 @@ case "$command" in
     ;;
   alive)
     # A pid only counts if it's still a `claude` process, since pids are reused
-    [[ $(ps -o comm= -p "$1" 2>/dev/null) == *claude ]]
+    if [[ $(ps -o comm= -p "$1" 2>/dev/null) == *claude ]]; then
+      echo alive
+    else
+      echo dead
+    fi
     ;;
   lock-read)
     head -n 1 "$state/lock/holder" 2>/dev/null || true
@@ -174,7 +187,7 @@ on_mac() {
   if $is_mac; then
     bash -s -- "$1" "$port" "${@:2}" <<<"$mac_script"
   else
-    ssh -o BatchMode=yes "$host" "bash -s -- $(printf '%q ' "$1" "$port" "${@:2}")" <<<"$mac_script"
+    ssh "${ssh_options[@]}" "$host" "bash -s -- $(printf '%q ' "$1" "$port" "${@:2}")" <<<"$mac_script"
   fi
 }
 
@@ -204,16 +217,23 @@ session_id() {
   fi
 }
 
+# Anything that can't be checked counts as alive, since taking over the lock
+# from a live session is worse than waiting on a dead one
+mac_hostname=
 holder_alive() {
   local holder=$1
   local holder_host=${holder%:*}
   local holder_pid=${holder##*:}
+  local state
+  if [[ -z $mac_hostname ]]; then
+    mac_hostname=$(on_mac hostname) || return 0
+  fi
   if [[ $holder_host == "$(hostname -s)" ]]; then
     [[ $(ps -o comm= -p "$holder_pid" 2>/dev/null) == *claude ]]
-  elif [[ $holder_host == "$(on_mac hostname)" ]]; then
-    on_mac alive "$holder_pid"
+  elif [[ $holder_host == "$mac_hostname" ]]; then
+    state=$(on_mac alive "$holder_pid") || return 0
+    [[ $state == alive ]]
   else
-    # Can't check a session on another machine, so assume it's alive
     return 0
   fi
 }
@@ -233,13 +253,15 @@ lock() {
       echo "locked by $me"
       return 0
     fi
-    holder=$(on_mac lock-read)
-    if [[ $holder == "$me" ]]; then
+    # A failed connection is retried on the next pass, rather than ending a
+    # wait that could have lasted hours. An empty holder is a lock being
+    # taken or released right now.
+    if ! holder=$(on_mac lock-read); then
+      holder="(couldn't reach $host)"
+    elif [[ $holder == "$me" ]]; then
       echo "already locked by $me"
       return 0
-    fi
-    # An empty holder is a lock being taken or released right now
-    if [[ -n $holder ]] && ! holder_alive "$holder"; then
+    elif [[ -n $holder ]] && ! holder_alive "$holder"; then
       if on_mac lock-steal "$holder" "$me" "$PWD"; then
         echo "locked by $me, taking over from $holder, which has exited"
         return 0
@@ -247,15 +269,15 @@ lock() {
       continue
     fi
     if [[ $SECONDS -ge $deadline ]]; then
-      echo "error: the Cinema 4D Agent is locked by another Claude session, $holder" >&2
+      echo "error: timed out waiting for the Cinema 4D Agent, held by $holder" >&2
       return 75
     fi
     if ! $waiting; then
       waiting=true
-      on_mac wait-add "$me" "$PWD"
+      on_mac wait-add "$me" "$PWD" || true
       # The trap runs after this function's locals are gone, so the id is
       # expanded into it now. Signals exit too, so the trap still runs.
-      trap "on_mac wait-remove $(printf '%q' "$me")" EXIT
+      trap "on_mac wait-remove $(printf '%q' "$me") || true" EXIT
       trap 'exit 143' TERM INT HUP
     fi
     sleep 10
@@ -274,7 +296,7 @@ case "${1:-}" in
     if $is_mac; then
       exec bash -c "$mac_script" "$script_name" upstream "$port"
     else
-      exec ssh -o BatchMode=yes -o ServerAliveInterval=30 "$host" \
+      exec ssh "${ssh_options[@]}" -o ServerAliveInterval=30 "$host" \
         "bash -c $(printf '%q' "$mac_script") $script_name upstream $port"
     fi
     ;;

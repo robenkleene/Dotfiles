@@ -229,7 +229,12 @@ class Relay:
         """Take the lock, returning a message for the client if it's busy."""
         if self.holding:
             return None
-        result = self.run("lock")
+        # Anything but taken or busy is a failed connection, so try again
+        for _ in range(3):
+            result = self.run("lock")
+            if result.returncode in (0, LOCK_BUSY):
+                break
+            time.sleep(2)
         if result.returncode == LOCK_BUSY:
             status = self.run("status").stdout.strip()
             return (
