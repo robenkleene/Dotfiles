@@ -329,10 +329,26 @@ class Relay:
         self.check = None
         return message
 
-    def release(self):
+    def stop_abandoned_render(self):
+        """Stop a `start_render` job when its session exits, since nobody
+        will collect it, and it would keep the next session from rendering.
+        `stop_render` also stops the Render Queue, whose jobs can be meant to
+        run for days, so it's left alone while the queue is rendering."""
+        try:
+            status = self.tool("get_render_status")
+            if status.get("threaded_render", {}).get("running") and not status.get(
+                "queue_rendering"
+            ):
+                self.tool("stop_render")
+        except (ToolError, UpstreamError) as error:
+            log("couldn't check for a render to stop: %s" % error)
+
+    def release(self, exiting=False):
         with self.turn:
             if not self.holding:
                 return
+            if exiting and self.used and self.upstream_alive():
+                self.stop_abandoned_render()
             if self.used and self.folder and self.upstream_alive():
                 try:
                     self.tool(
@@ -345,10 +361,31 @@ class Relay:
             self.run("unlock")
             self.holding = False
 
+    def rendering(self):
+        if not self.upstream_alive():
+            return False
+        try:
+            status = self.tool("get_render_status")
+        except (ToolError, UpstreamError):
+            return False
+        return bool(
+            status.get("rendering")
+            or status.get("queue_rendering")
+            or status.get("threaded_render", {}).get("running")
+        )
+
     def watch_idle(self):
         while True:
             time.sleep(15)
-            if self.holding and time.time() - self.last_activity > IDLE_SECONDS:
+            with self.turn:
+                if not self.holding or time.time() - self.last_activity < IDLE_SECONDS:
+                    continue
+                # A session checking on a long render doesn't count as idle,
+                # since another session would close its document and couldn't
+                # render anyway, so keep the lock and keep marking it as used
+                if self.rendering():
+                    self.touch()
+                    continue
                 self.release()
 
     # Client requests
@@ -453,7 +490,7 @@ def main(argv):
     try:
         relay.serve()
     finally:
-        relay.release()
+        relay.release(exiting=True)
         if relay.upstream_alive():
             relay.upstream.terminate()
     return 0
