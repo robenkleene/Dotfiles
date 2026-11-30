@@ -26,6 +26,7 @@ since `list_documents` doesn't say which document is active.
 
 import json
 import os
+import posixpath
 import signal
 import subprocess
 import sys
@@ -42,6 +43,8 @@ CACHE_PATH = os.path.join(
     "server.json",
 )
 LOCK_BUSY = 75
+# The image extensions `start_render` recognizes in an `output_path`
+IMAGE_EXTENSIONS = (".png", ".jpg", ".tif", ".bmp", ".exr", ".psd")
 # How often a working session marks its lock as used. Anyone can take over a
 # lock that's gone 10 minutes without it, so this keeps well inside that.
 TOUCH_SECONDS = 60
@@ -425,8 +428,39 @@ class Relay:
                     self.respond_text(request_id, notice)
                     return
             self.used = True
+            self.save_beside_render(message, reply)
             self.last_activity = time.time()
             self.write(reply)
+
+    def save_beside_render(self, message, reply):
+        """Save the scene beside a render's image, under the same name with
+        `.c4d`, as `rk-c4d-render` does, so every image has the scene that
+        made it. The render works from a snapshot taken when it started, so
+        saving after it starts saves what's rendered."""
+        params = message.get("params", {})
+        arguments = params.get("arguments") or {}
+        result = reply.get("result") or {}
+        output_path = arguments.get("output_path")
+        if (
+            params.get("name") != "start_render"
+            or not output_path
+            or arguments.get("to_picture_viewer")
+            or result.get("isError")
+        ):
+            return
+        # The tool appends `.png` to a path without an image extension
+        base, extension = posixpath.splitext(output_path)
+        if extension.lower() not in IMAGE_EXTENSIONS:
+            base = output_path
+        scene_path = base + ".c4d"
+        try:
+            self.tool("save_document", {"path": scene_path, "overwrite": True})
+            note = "Saved the scene beside the render as %s." % scene_path
+        except (ToolError, UpstreamError) as error:
+            note = "Couldn't save the scene beside the render: %s" % error
+        result.setdefault("content", []).append(
+            {"type": "text", "text": "[rk-c4d-agent] " + note}
+        )
 
     def handle(self, message):
         method = message.get("method")
