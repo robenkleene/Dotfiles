@@ -4,6 +4,8 @@ set -euo pipefail
 
 pulls="false"
 git_parameter=""
+# Link the repo for the current directory by default
+file="."
 while getopts ":f:C:r:ph" option; do
   case "$option" in
     r)
@@ -48,7 +50,9 @@ cd "$dir_path"
 remote=$(git$git_parameter config --get remote.origin.url | tr -d '\n')
 
 if [[ -n "${file_path-}" ]]; then
-  file_subpath=$(git$git_parameter ls-tree --full-name --name-only HEAD "$file_path")
+  # `ls-tree` takes the path relative to `dir_path`, which is now the current
+  # directory
+  file_subpath=$(git$git_parameter ls-tree --full-name --name-only HEAD "$(basename "$file_path")")
   commit=$(git rev-parse HEAD)
   if [[ -z "${commit-}" ]]; then
     echo "No branch found" >&2
@@ -102,5 +106,5 @@ elif [[ $remote =~ (https://|git@)([^/:]*)[/:](.*) ]]; then
   fi
 fi
 
-encoded_url=$(echo "$final_url" | ~/.bin/url-encode)
+encoded_url=$(echo "$final_url" | python3 -c "import sys; from urllib.parse import quote; print(quote(sys.stdin.read().strip()))")
 echo "https://$encoded_url"
