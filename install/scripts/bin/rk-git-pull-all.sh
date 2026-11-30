@@ -34,7 +34,9 @@ else
   fi
 fi
 
-~/.bin/nobin/_rk-repos-lint.sh
+if command -v rk-repos-lint &> /dev/null; then
+  rk-repos-lint
+fi
 
 ~/.bin/nobin/_rk-sgitt.sh -u
 if [[ "$text_only" == "true" ]]; then
