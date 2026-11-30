@@ -15,7 +15,7 @@ while getopts ":fpHh" option
       include_private=false
       ;;
     h)
-      echo "Usage: ./setup-repos.zsh [-hHr]"
+      echo "Usage: setup_repos.zsh [-hfHp]"
       exit 0
       ;;
     :)
@@ -61,16 +61,6 @@ fi
 if [[ "$(uname)" = "Darwin" ]]; then
   repos+=(
 ~"/Library/Developer/Xcode/UserData/" "${github_prefix}robenkleene/Xcode-UserData.git"
-)
-fi
-
-# Overwrite with a simple set for non-personal machines
-if [[ ! -f "$HOME/.robenkleene" ]]; then
-  repos=(
-~"/Developer/Dotfiles/" "${github_prefix}robenkleene/Dotfiles.git"
-~"/Developer/Snippets/" "${github_prefix}robenkleene/Snippets.git"
-~"/Library/Developer/Xcode/UserData/" "${github_prefix}robenkleene/Xcode-UserData.git"
-~"/Developer/Snippets/" "${github_prefix}robenkleene/Snippets.git"
 )
 fi
 
