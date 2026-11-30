@@ -1,4 +1,5 @@
 # Ignore everything, the skills are symlinks to
-# `~/Developer/Settings/Agents/Skills/` made by `install/claude/install.sh`
+# `~/Developer/Settings/Install/agents/Skills/` made by
+# `install/claude/install.sh`
 /*
 !.gitignore

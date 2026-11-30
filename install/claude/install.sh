@@ -5,12 +5,13 @@ set -euo pipefail
 script_dir=$(cd "$(dirname "$0")" && pwd -P)
 # Link the agent instructions and each skill from the private `Settings` repo,
 # which is only cloned on personal machines
-agents_source="$HOME/Developer/Settings/Agents"
+agents_source="$HOME/Developer/Settings/Install/agents"
 if [[ -d "$agents_source" ]]; then
   source ~/.bin/nobin/_rk-symlink.sh
-  mkdir -p "$HOME/.config/agents"
+  mkdir -p "$HOME/.config/agents" "$HOME/.claude/skills"
+  # Clean up dead symlinks, e.g., to skills that were removed or moved
+  find -L "$HOME/.config/agents" "$HOME/.claude/skills" -maxdepth 1 -type l -exec rm {} +
   safe_symlink "$agents_source/AGENTS.md" "$HOME/.config/agents/AGENTS.md"
-  mkdir -p "$HOME/.claude/skills"
   for skill in "$agents_source/Skills"/*/; do
     skill="${skill%/}"
     safe_symlink "$skill" "$HOME/.claude/skills/$(basename "$skill")"
