@@ -9,15 +9,15 @@ while getopts ":Hsh" option; do
     s)
       ;;
     h)
-      echo "Usage: command [-hf] [-p <file_path>]"
+      echo "Usage: $(basename "$0") [-hHs]"
       exit 0
       ;;
     :)
-      echo "Option -OPTARG requires an argument" >&2
+      echo "Option -$OPTARG requires an argument" >&2
       exit 1
       ;;
     \?)
-      echo "Invalid option: -OPTARG" >&2
+      echo "Invalid option: -$OPTARG" >&2
       exit 1
       ;;
   esac

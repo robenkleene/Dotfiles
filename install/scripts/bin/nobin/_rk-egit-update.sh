@@ -13,7 +13,7 @@ while getopts ":sah" option; do
       all="true"
       ;;
     h)
-      echo "Usage: command [-hf] [-p <file_path>]"
+      echo "Usage: $(basename "$0") [-hsa]"
       exit 0
       ;;
     :)

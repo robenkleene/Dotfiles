@@ -3,21 +3,21 @@
 set -euo pipefail
 
 subcommand=(install)
-while getopts ":mch" option; do
+while getopts ":ch" option; do
   case "$option" in
     c)
       subcommand=(cleanup -f)
       ;;
     h)
-      echo "Usage: command [-hf] [-p <file_path>]"
+      echo "Usage: $(basename "$0") [-hc]"
       exit 0
       ;;
     :)
-      echo "Option -OPTARG requires an argument" >&2
+      echo "Option -$OPTARG requires an argument" >&2
       exit 1
       ;;
     \?)
-      echo "Invalid option: -OPTARG" >&2
+      echo "Invalid option: -$OPTARG" >&2
       exit 1
       ;;
   esac

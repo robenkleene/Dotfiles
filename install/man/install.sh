@@ -9,7 +9,7 @@ while getopts ":mh" option; do
       modified="true"
       ;;
     h)
-      echo "Usage: command [-hf] [-p <file_path>]"
+      echo "Usage: $(basename "$0") [-hm]"
       exit 0
       ;;
     :)

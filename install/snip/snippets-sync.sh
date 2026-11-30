@@ -13,7 +13,7 @@ while getopts ":dfh" option; do
       force="true"
       ;;
     h)
-      echo "Usage: command [-hf] [-p <file_path>]"
+      echo "Usage: $(basename "$0") [-hdf]"
       exit 0
       ;;
     d)

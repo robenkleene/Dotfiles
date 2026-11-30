@@ -22,7 +22,7 @@ while getopts ":Dp:d:n:fh" option; do
       force="true"
       ;;
     h)
-      echo "Usage: command [-hf] [-p <file_path>]"
+      echo "Usage: $(basename "$0") [-hDf] [-p <file_path>] [-d <destination_dir>] [-n <destination_num>]"
       exit 0
       ;;
     :)
