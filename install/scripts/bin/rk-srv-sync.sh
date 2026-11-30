@@ -8,7 +8,7 @@ set -euo pipefail
 #   **.ext   - recursive glob (matches in subdirs)
 #   *.ext    - non-recursive glob (matches in dir only)
 DOTFILES=(
-    ".bin-local/*"
+    ".bin-local/**"
     ".bin/**"
     ".claude-local/**"
     ".claude/CLAUDE.md"
@@ -132,7 +132,7 @@ for item in "${DOTFILES[@]}"; do
             echo "Warning path not found: $src_dir"
         fi
     elif [[ "$item" == *"*"* ]]; then
-        # Non-recursive glob pattern (e.g., *.vim or .bin-local/*)
+        # Non-recursive glob pattern (e.g., *.vim)
         dir="${item%/*}"
         pattern="${item##*/}"
         src_dir="$HOME/$dir"
