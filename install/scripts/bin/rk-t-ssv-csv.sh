@@ -3,4 +3,4 @@
 set -euo pipefail
 
 # Convert space-delimited to `.csv`
-~/.bin/rk-f-strip | sed -E 's/[[:space:]]+/, /g'
+~/.bin/rk-f-trim-trailing | sed -E 's/[[:space:]]+/, /g'
