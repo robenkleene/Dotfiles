@@ -1,5 +1,5 @@
 - Use real headers (`## Foo`) instead of bold-as-header (`**Foo:**`)
-- Use headers to introduce lists instead of indented hierarchical lists. E.g., don't do `1. **Foo**` followed by indented sub-items; instead use a header (`### Foo`) followed by a flat list.
+- Never use hierarchical (nested) lists. Keep every list flat, and use headers to group items instead. E.g., don't do `1. Foo` followed by indented sub-items; instead use a header (`### Foo`) followed by a flat list.
 
 # Code Pointer Format
 
