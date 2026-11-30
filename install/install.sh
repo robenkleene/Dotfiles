@@ -43,8 +43,8 @@ cd "$(dirname "$0")" || exit 1
 
 # Link the workflow scripts from the private `Settings` repo, which
 # `repos/install.sh` only clones on personal machines
-if [[ -f "$HOME/.robenkleene" && -x "$HOME/Developer/Settings/Scripts/install.sh" ]]; then
-  "$HOME/Developer/Settings/Scripts/install.sh"
+if [[ -f "$HOME/.robenkleene" && -x "$HOME/Developer/Settings/Install/scripts/install.sh" ]]; then
+  "$HOME/Developer/Settings/Install/scripts/install.sh"
 fi
 
 export PATH="~/.brew/bin/:$PATH"
