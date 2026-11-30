@@ -60,7 +60,7 @@ DOTFILES=(
 )
 
 usage() {
-    echo "Usage: $(basename "$0") -H <hostname> [-f] [-v]"
+    echo "Usage: $(basename "$0") -H <hostname> [-d] [-v]"
     echo ""
     echo "Options:"
     echo "  -H <hostname>  Hostname (required)"
@@ -73,7 +73,7 @@ hostname=""
 dry=false
 verbose=false
 
-while getopts "H:fvh" option; do
+while getopts ":H:dvh" option; do
   case "$option" in
     H)
       hostname="$OPTARG"
