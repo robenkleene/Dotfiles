@@ -404,6 +404,17 @@ case "${1:-}" in
   host)
     print_host
     ;;
+  fetch)
+    # Copies files from the Agent's Mac into a local folder, for the relay
+    dest=${2:?usage: $script_name fetch <dir> <path>...}
+    files=("${@:3}")
+    mkdir -p "$dest"
+    if $is_mac; then
+      cp -- "${files[@]}" "$dest/"
+    else
+      scp -q "${ssh_options[@]}" "${files[@]/#/$host:}" "$dest/"
+    fi
+    ;;
   lock)
     lock "${@:2}"
     ;;

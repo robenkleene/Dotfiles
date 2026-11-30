@@ -44,8 +44,13 @@ CACHE_PATH = os.path.join(
     "server.json",
 )
 LOCK_BUSY = 75
-# The image extensions `start_render` recognizes in an `output_path`
+# The tools that render to an `output_path`, and the image extensions they
+# recognize in one
+RENDER_TOOLS = ("start_render", "render_to_file_blocking")
 IMAGE_EXTENSIONS = (".png", ".jpg", ".tif", ".bmp", ".exr", ".psd")
+# Where renders and saved scenes are copied, under the session's working
+# directory, as `rk-c4d-render` writes them
+RENDERS_DIR = "renders"
 # How often a working session marks its lock as used. Anyone can take over a
 # lock that's gone 10 minutes without it, so this keeps well inside that.
 TOUCH_SECONDS = 60
@@ -96,6 +101,10 @@ class Relay:
         self.agent_session = None
         self.last_activity = time.time()
         self.touched_at = 0
+        # `start_render` images not copied back yet, mapped to their scenes
+        self.pending = {}
+        # Claude starts the relay in the session's working directory
+        self.renders = os.path.join(os.getcwd(), RENDERS_DIR)
         # Pin the session id while the session's `claude` process is still an
         # ancestor, since an unlock at exit can run after it's gone
         result = self.run("whoami")
@@ -365,29 +374,39 @@ class Relay:
             self.run("unlock")
             self.holding = False
 
-    def rendering(self):
+    def render_status(self):
         if not self.upstream_alive():
-            return False
+            return None
         try:
-            status = self.tool("get_render_status")
+            return self.tool("get_render_status")
         except (ToolError, UpstreamError):
-            return False
-        return bool(
-            status.get("rendering")
-            or status.get("queue_rendering")
-            or status.get("threaded_render", {}).get("running")
-        )
+            return None
 
     def watch_idle(self):
         while True:
             time.sleep(15)
             with self.turn:
-                if not self.holding or time.time() - self.last_activity < IDLE_SECONDS:
+                if not self.holding:
+                    continue
+                idle = time.time() - self.last_activity >= IDLE_SECONDS
+                if not idle and not self.pending:
+                    continue
+                status = self.render_status()
+                # A render that finishes while its session isn't checking on
+                # it is still copied back
+                if status is not None:
+                    for note in self.collect(status):
+                        log(note)
+                if not idle:
                     continue
                 # A session checking on a long render doesn't count as idle,
                 # since another session would close its document and couldn't
                 # render anyway, so keep the lock and keep marking it as used
-                if self.rendering():
+                if status is not None and (
+                    status.get("rendering")
+                    or status.get("queue_rendering")
+                    or status.get("threaded_render", {}).get("running")
+                ):
                     self.touch()
                     continue
                 self.release()
@@ -431,6 +450,7 @@ class Relay:
                     return
             self.used = True
             self.save_beside_render(message, reply)
+            self.copy_back(message, reply)
             self.last_activity = time.time()
             self.write(reply)
 
@@ -442,7 +462,7 @@ class Relay:
         arguments = params.get("arguments") or {}
         output_path = arguments.get("output_path")
         if (
-            params.get("name") != "start_render"
+            params.get("name") not in RENDER_TOOLS
             or not output_path
             or arguments.get("to_picture_viewer")
         ):
@@ -492,9 +512,49 @@ class Relay:
                 image_path,
                 error,
             )
-        result.setdefault("content", []).append(
-            {"type": "text", "text": "[rk-c4d-agent] " + note}
+        if message["params"]["name"] == "start_render":
+            self.pending[image_path] = scene_path
+            note += " Both are copied into ./%s when the render finishes." % RENDERS_DIR
+        else:
+            note += " " + self.fetch(image_path, scene_path)
+        add_note(result, note)
+
+    def fetch(self, *paths):
+        """Copy files from the Agent's Mac into the session's renders folder,
+        returning a note saying where they went."""
+        result = self.run("fetch", self.renders, *paths)
+        names = ", ".join(
+            "%s/%s" % (RENDERS_DIR, posixpath.basename(path)) for path in paths
         )
+        if result.returncode != 0:
+            return "Couldn't copy %s back: %s" % (names, result.stderr.strip())
+        return "Copied %s into the working directory." % names
+
+    def collect(self, status):
+        """Copy back a `start_render` image and its scene once the render has
+        finished, returning notes for the client."""
+        render = status.get("threaded_render") or {}
+        image_path = render.get("path")
+        if image_path not in self.pending or render.get("running"):
+            return []
+        scene_path = self.pending.pop(image_path)
+        if not render.get("file_written"):
+            return ["The render of %s didn't write its file." % image_path]
+        return [self.fetch(image_path, scene_path)]
+
+    def copy_back(self, message, reply):
+        """Copy back what a call finished: a render the session checked on,
+        or a scene it saved."""
+        result = reply.get("result") or {}
+        if result.get("isError"):
+            return
+        name = message.get("params", {}).get("name")
+        content = result.get("structuredContent") or {}
+        if name == "get_render_status":
+            for note in self.collect(content):
+                add_note(result, note)
+        elif name == "save_document" and content.get("path"):
+            add_note(result, self.fetch(content["path"]))
 
     def handle(self, message):
         method = message.get("method")
@@ -545,6 +605,12 @@ class Relay:
                             "error": {"code": -32603, "message": str(error)},
                         }
                     )
+
+
+def add_note(result, note):
+    result.setdefault("content", []).append(
+        {"type": "text", "text": "[rk-c4d-agent] " + note}
+    )
 
 
 def main(argv):
