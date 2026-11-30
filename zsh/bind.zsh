@@ -38,6 +38,30 @@ autoload -Uz copy-earlier-word
 zle -N copy-earlier-word
 bindkey -e "^[m" copy-earlier-word
 
+# Swap shell arguments instead of words with `M-t`, so quoted strings and
+# command substitutions, e.g., `"foo bar"` or `$(foo bar)`, are swapped whole
+autoload -Uz transpose-words-match match-words-by-style
+zle -N transpose-words-match
+# `transpose-words-match` looks up styles using `$WIDGET`, which stays
+# `_shell_transpose_words` when it's called with `zle`
+zstyle ':zle:_shell_transpose_words' word-style shell
+_shell_transpose_words() {
+  local curcontext=":zle:$WIDGET"
+  local -a matched_words
+  match-words-by-style
+  # `matched_words[3,4]` are the spaces around the cursor, both are empty inside
+  # an argument, and `matched_words[5]` is the argument after the cursor, which
+  # is empty at the end of the line. In either case, move to the start of the
+  # current argument, so like `transpose-words`, the previous argument is
+  # swapped with this one.
+  if [[ -z $matched_words[3]$matched_words[4] || -z $matched_words[5] ]]; then
+    CURSOR=${#matched_words[1]}
+  fi
+  zle transpose-words-match
+}
+zle -N _shell_transpose_words
+bindkey -e "^[t" _shell_transpose_words
+
 _shell_backward_kill_word() {
   # `bash` consideres only alphanumeric characters as part of words 
   select-word-style bash
