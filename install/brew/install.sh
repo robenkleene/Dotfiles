@@ -26,13 +26,8 @@ done
 cd "$(dirname "$0")" || exit 1
 
 if [[ "$(uname)" = "Darwin" ]]; then
-  # if [[ -f "$HOME/.robenkleene" ]]; then
-    cd macos
-    brew bundle "${subcommand[@]}"
-  # else
-  #   cd macos
-  #   brew bundle "${subcommand[@]}"
-  # fi
+  cd macos
+  brew bundle "${subcommand[@]}"
 elif [[ "$(uname)" = "Linux" ]]; then
   if [[ -f "$HOME/.robenkleene" ]]; then
     cd linux
