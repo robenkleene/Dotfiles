@@ -26,7 +26,7 @@ import tempfile
 import time
 
 default_c4d = (
-    "/Applications/Maxon Cinema 4D 2026/Cinema 4D.app/Contents/MacOS/Cinema 4D"
+    "/Applications/Maxon Cinema 4D 2027/Cinema 4D.app/Contents/MacOS/Cinema 4D"
 )
 default_loader_dir = os.path.expanduser(
     "~/Developer/Settings/Apps/Cinema 4D/c4d_loader"
