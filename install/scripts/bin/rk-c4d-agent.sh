@@ -9,6 +9,7 @@
 #     rk-c4d-agent.sh lock [--wait <seconds>]
 #     rk-c4d-agent.sh unlock
 #     rk-c4d-agent.sh dir                   # this session's folder on the Mac
+#     rk-c4d-agent.sh host                  # the Mac the Agent runs on
 #     rk-c4d-agent.sh start
 #     rk-c4d-agent.sh stop
 #
@@ -246,7 +247,7 @@ EOF
 )
 
 usage() {
-  echo "usage: $script_name mcp | status | lock [--wait <seconds>] | unlock | dir | start | stop" >&2
+  echo "usage: $script_name mcp | status | lock [--wait <seconds>] | unlock | dir | host | start | stop" >&2
 }
 
 # Run on this machine when it's the Mac with the Agent installed
@@ -260,6 +261,15 @@ on_mac() {
     bash -s -- "$1" "$port" "${@:2}" <<<"$mac_script"
   else
     ssh "${ssh_options[@]}" "$host" "bash -s -- $(printf '%q ' "$1" "$port" "${@:2}")" <<<"$mac_script"
+  fi
+}
+
+# The Mac the Agent runs on, as `ssh` and `scp` take it
+print_host() {
+  if $is_mac; then
+    echo localhost
+  else
+    echo "$host"
   fi
 }
 
@@ -388,7 +398,11 @@ case "${1:-}" in
     on_mac start "${C4D_AGENT_SHUTDOWN:-3600}"
     ;;
   status)
+    echo "host: $(print_host)"
     on_mac status
+    ;;
+  host)
+    print_host
     ;;
   lock)
     lock "${@:2}"
