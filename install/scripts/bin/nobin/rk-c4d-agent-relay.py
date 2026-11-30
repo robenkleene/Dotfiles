@@ -27,6 +27,7 @@ since `list_documents` doesn't say which document is active.
 import json
 import os
 import posixpath
+import re
 import signal
 import subprocess
 import sys
@@ -409,6 +410,7 @@ class Relay:
             if notice:
                 self.respond_text(request_id, notice)
                 return
+            message = self.stamp_render_path(message)
             try:
                 reply = self.exchange(message)
             except UpstreamError as error:
@@ -432,32 +434,64 @@ class Relay:
             self.last_activity = time.time()
             self.write(reply)
 
-    def save_beside_render(self, message, reply):
-        """Save the scene beside a render's image, under the same name with
-        `.c4d`, as `rk-c4d-render` does, so every image has the scene that
-        made it. The render works from a snapshot taken when it started, so
-        saving after it starts saves what's rendered."""
+    def render_paths(self, message):
+        """The image path a `start_render` call writes, split into the path
+        without its extension and the extension, or None for a call that
+        writes no file."""
         params = message.get("params", {})
         arguments = params.get("arguments") or {}
-        result = reply.get("result") or {}
         output_path = arguments.get("output_path")
         if (
             params.get("name") != "start_render"
             or not output_path
             or arguments.get("to_picture_viewer")
-            or result.get("isError")
         ):
-            return
-        # The tool appends `.png` to a path without an image extension
+            return None
         base, extension = posixpath.splitext(output_path)
+        # The tool appends `.png` to a path without an image extension
         if extension.lower() not in IMAGE_EXTENSIONS:
-            base = output_path
-        scene_path = base + ".c4d"
+            return output_path, ".png"
+        return base, extension
+
+    def stamp_render_path(self, message):
+        """Name a render's image `<name>-<epoch seconds>.<extension>`, the way
+        `rk-c4d-render` names its renders (`output_name` in the Settings repo's
+        `Apps/Cinema 4D/c4d_loader/protocol.py`), so successive renders never
+        overwrite each other. A name that already ends in a timestamp is left
+        alone."""
+        paths = self.render_paths(message)
+        if paths is None or re.search(r"-\d{9,}$", paths[0]):
+            return message
+        message = json.loads(json.dumps(message))
+        message["params"]["arguments"]["output_path"] = "%s-%d%s" % (
+            paths[0],
+            int(time.time()),
+            paths[1],
+        )
+        return message
+
+    def save_beside_render(self, message, reply):
+        """Save the scene beside a render's image, under the same name with
+        `.c4d`, as `rk-c4d-render` does, so every image has the scene that
+        made it. The render works from a snapshot taken when it started, so
+        saving after it starts saves what's rendered."""
+        result = reply.get("result") or {}
+        paths = self.render_paths(message)
+        if paths is None or result.get("isError"):
+            return
+        image_path = paths[0] + paths[1]
+        scene_path = paths[0] + ".c4d"
         try:
             self.tool("save_document", {"path": scene_path, "overwrite": True})
-            note = "Saved the scene beside the render as %s." % scene_path
+            note = "Rendering to %s, and saved the scene beside it as %s." % (
+                image_path,
+                scene_path,
+            )
         except (ToolError, UpstreamError) as error:
-            note = "Couldn't save the scene beside the render: %s" % error
+            note = "Rendering to %s, but couldn't save the scene beside it: %s" % (
+                image_path,
+                error,
+            )
         result.setdefault("content", []).append(
             {"type": "text", "text": "[rk-c4d-agent] " + note}
         )
