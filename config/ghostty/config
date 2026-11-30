@@ -1,4 +1,8 @@
 keybind = global:opt+escape=toggle_quick_terminal
+# Height, width. Fixed sizes keep the quick terminal the same size on every
+# display, instead of being full width (the default), which differs between the
+# laptop and external displays
+quick-terminal-size = 400px,600px
 
 # font-family = "Berkeley Mono"
 # font-family = "Consolas"
