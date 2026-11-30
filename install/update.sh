@@ -61,10 +61,10 @@ done
 cd - > /dev/null
 
 # The private `Settings` repo is only cloned on personal machines
-settings_install="$HOME/Developer/Settings/Install/install.sh"
-if [[ -f "$HOME/.robenkleene" && -x "$settings_install" ]]; then
+settings_update="$HOME/Developer/Settings/Install/update.sh"
+if [[ -f "$HOME/.robenkleene" && -x "$settings_update" ]]; then
   echo "Updating Settings..."
-  "$settings_install"
+  "$settings_update"
 fi
 
 # As a general rule, re-compile assets here if it's fast

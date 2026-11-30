@@ -36,11 +36,16 @@ fi
 cd "$(dirname "$0")" || exit 1
 
 ./files/prepare.sh
-./files/dirs.sh
-# Before `update.sh`, so it can install from the repos this clones, e.g.,
-# `Settings`
-./repos/install.sh
 ./update.sh
+
+./files/dirs.sh
+./repos/install.sh
+
+# The private `Settings` repo is only cloned on personal machines
+settings_install="$HOME/Developer/Settings/Install/install.sh"
+if [[ -f "$HOME/.robenkleene" && -x "$settings_install" ]]; then
+  "$settings_install"
+fi
 
 export PATH="~/.brew/bin/:$PATH"
 
