@@ -34,8 +34,8 @@ else
   fi
 fi
 
-if command -v rk-repos-lint &> /dev/null; then
-  rk-repos-lint
+if [[ -x ~/.bin-local/rk-repos-lint ]]; then
+  ~/.bin-local/rk-repos-lint
 fi
 
 ~/.bin/nobin/_rk-sgitt.sh -u
