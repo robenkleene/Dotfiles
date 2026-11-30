@@ -36,16 +36,11 @@ fi
 cd "$(dirname "$0")" || exit 1
 
 ./files/prepare.sh
-./update.sh
-
 ./files/dirs.sh
+# Before `update.sh`, so it can install from the repos this clones, e.g.,
+# `Settings`
 ./repos/install.sh
-
-# Link the workflow scripts from the private `Settings` repo, which
-# `repos/install.sh` only clones on personal machines
-if [[ -f "$HOME/.robenkleene" && -x "$HOME/Developer/Settings/Install/scripts/install.sh" ]]; then
-  "$HOME/Developer/Settings/Install/scripts/install.sh"
-fi
+./update.sh
 
 export PATH="~/.brew/bin/:$PATH"
 

@@ -60,6 +60,13 @@ for file in *; do
 done
 cd - > /dev/null
 
+# The private `Settings` repo is only cloned on personal machines
+settings_install="$HOME/Developer/Settings/Install/install.sh"
+if [[ -f "$HOME/.robenkleene" && -x "$settings_install" ]]; then
+  echo "Updating Settings..."
+  "$settings_install"
+fi
+
 # As a general rule, re-compile assets here if it's fast
 # E.g., `zsh` and script symlinks
 # And check-in compiled assets if it's slow
