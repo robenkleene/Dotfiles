@@ -8,26 +8,9 @@ set -euo pipefail
 #   **.ext   - recursive glob (matches in subdirs)
 #   *.ext    - non-recursive glob (matches in dir only)
 DOTFILES=(
-    ".bin-local/*"
-    ".bin/c"
-    ".bin/ec"
-    ".bin/nobin/_rk-tmux-safecopy.sh"
-    ".bin/nobin/_rk-tmux-safepaste.sh"
-    ".bin/p"
-    ".bin/rk-ec-srv-qui"
-    ".bin/rk-ec-srv-res"
-    ".bin/rk-git-remote-replaceorigin"
-    ".bin/rk-lorem"
-    ".bin/rk-path-abs"
-    ".bin/rk-srv-install"
-    ".bin/rk-tmux-init-rst"
-    ".bin/rk-tmux-init-src"
-    ".bin/rk-tmux-srv-qui"
-    ".bin/rk-tmux-srv-res"
-    ".bin/rk-tmux-srv-sav"
-    ".bin/rk-tmux-win-name-auto"
-    ".bin/rk-tmux-win-name-dir"
-    ".bin/rk-today"
+    # Every script in the Dotfiles, the platform workflow scripts in
+    # `~/.bin-local` are left out
+    ".bin/**"
     ".claude-local/**"
     ".claude/CLAUDE.md"
     ".claude/commands/*.md"
@@ -150,7 +133,7 @@ for item in "${DOTFILES[@]}"; do
             echo "Warning path not found: $src_dir"
         fi
     elif [[ "$item" == *"*"* ]]; then
-        # Non-recursive glob pattern (e.g., *.vim or .bin-local/*)
+        # Non-recursive glob pattern (e.g., *.vim)
         dir="${item%/*}"
         pattern="${item##*/}"
         src_dir="$HOME/$dir"
