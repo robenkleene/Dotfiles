@@ -27,8 +27,10 @@
 # few minutes for as long as it's working.
 #
 # Environment:
-#     C4D_AGENT_HOST   the Mac running the Agent (default: mac-mini)
-#     C4D_AGENT_PORT   the Agent's MCP port (default: 5560)
+#     C4D_AGENT_HOST       the Mac running the Agent (default: mac-mini)
+#     C4D_AGENT_PORT       the Agent's MCP port (default: 5560)
+#     C4D_AGENT_SHUTDOWN   seconds the lock is unused before the Agent is stopped
+#                          (default: 3600)
 
 set -euo pipefail
 
@@ -67,8 +69,10 @@ listening() {
   lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1
 }
 
+# Anchored to the start of the command line, since the watcher below has the
+# Agent's path among its arguments
 agent_pid() {
-  pgrep -f "$agent" | head -n 1 || true
+  pgrep -f "^$agent" | head -n 1 || true
 }
 
 # Serializes changes to an existing lock's holder file, waiting out a caller
@@ -97,7 +101,30 @@ describe() {
 
 case "$command" in
   start)
-    listening && exit 0
+    # Stops the Agent once nobody has held or waited for the lock for `$1`
+    # seconds, since it can go unused for months between bursts of work.
+    # Waiting entries count only while their waiter keeps refreshing them, so
+    # one left by a waiter that was killed can't keep the Agent running.
+    ensure_watcher() {
+      pgrep -f rk-c4d-agent-watch >/dev/null && return 0
+      nohup bash -c '
+        state=$1 agent=$2 idle=$3
+        last=$(date +%s)
+        while pgrep -f "^$agent" >/dev/null; do
+          sleep 30
+          if [[ -d $state/lock || -n $(find "$state/waiting" -type f -mmin -2) ]]; then
+            last=$(date +%s)
+          elif (($(date +%s) - last > idle)); then
+            pkill -f "^$agent"
+            exit 0
+          fi
+        done
+      ' rk-c4d-agent-watch "$state" "$agent" "$1" >/dev/null 2>&1 &
+    }
+    if listening; then
+      ensure_watcher "$1"
+      exit 0
+    fi
     # `mkdir` is atomic, so only one caller launches the Agent, and the others
     # wait for it to come up. A guard older than the startup timeout is from a
     # caller that died.
@@ -111,7 +138,10 @@ case "$command" in
       fi
     fi
     for _ in $(seq 1 60); do
-      listening && exit 0
+      if listening; then
+        ensure_watcher "$1"
+        exit 0
+      fi
       sleep 2
     done
     if [[ -n $(agent_pid) ]]; then
@@ -140,8 +170,8 @@ case "$command" in
     else
       echo "lock: free"
     fi
-    for file in "$state/waiting"/*; do
-      [[ -f $file ]] && echo "waiting: $(describe "$file")"
+    find "$state/waiting" -type f -mmin -2 | while read -r file; do
+      echo "waiting: $(describe "$file")"
     done
     ;;
   upstream)
@@ -201,7 +231,12 @@ case "$command" in
     fi
     ;;
   wait-add)
-    printf '%s\n%s\n%s\n' "$1" "$2" "$(date +%s)" >"$state/waiting/$1"
+    # An existing entry is only touched, so it keeps when the wait started
+    if [[ -f $state/waiting/$1 ]]; then
+      touch "$state/waiting/$1"
+    else
+      printf '%s\n%s\n%s\n' "$1" "$2" "$(date +%s)" >"$state/waiting/$1"
+    fi
     ;;
   wait-remove)
     rm -f "$state/waiting/$1"
@@ -316,9 +351,11 @@ lock() {
       echo "error: timed out waiting for the Cinema 4D Agent, held by $holder" >&2
       return 75
     fi
+    # Refreshed on every pass, since an entry that stops being refreshed is
+    # from a waiter that was killed
+    on_mac wait-add "$me" "$PWD" || true
     if ! $waiting; then
       waiting=true
-      on_mac wait-add "$me" "$PWD" || true
       # The trap runs after this function's locals are gone, so the id is
       # expanded into it now. Signals exit too, so the trap still runs.
       trap "on_mac wait-remove $(printf '%q' "$me") || true" EXIT
@@ -348,7 +385,7 @@ case "${1:-}" in
     session_id
     ;;
   start)
-    on_mac start
+    on_mac start "${C4D_AGENT_SHUTDOWN:-3600}"
     ;;
   status)
     on_mac status
