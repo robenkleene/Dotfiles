@@ -33,6 +33,11 @@ theme = robenkleene
 window-width = 80
 window-height = 48
 
+# `never` starts each launch from the config, instead of restoring the previous
+# session's windows, tabs, and sizes. With the default, the quick terminal's
+# saved frame is restored too, and it overrides `quick-terminal-size`
+window-save-state = never
+
 macos-dock-drop-behavior = new-window
 
 # New windows start in home, new tabs and splits still inherit the current
