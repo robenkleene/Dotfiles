@@ -15,6 +15,8 @@ DOTFILES=(
     ".claude/commands/*.md"
     ".claude/settings.json"
     ".agents/AGENTS.md"
+    ".agents/skills/**"
+    ".codex/AGENTS.md"
     ".config/Code/User/snippets/*.json"
     ".config/nvim/init.lua"
     ".config/tmux/*.conf"
@@ -156,6 +158,16 @@ for item in "${DOTFILES[@]}"; do
         echo "Warning path not found: $HOME/$item"
     fi
 done
+
+# `~/.claude/skills` also has directories Claude manages itself (e.g.,
+# `synced`), so only sync the symlinks into `~/.agents/skills`
+shopt -s nullglob
+for link in "$HOME"/.claude/skills/*; do
+    if [[ -L "$link" && "$(readlink "$link")" == "$HOME/.agents/skills/"* ]]; then
+        paths_to_sync+=("./${link#$HOME/}")
+    fi
+done
+shopt -u nullglob
 
 if [[ ${#paths_to_sync[@]} -eq 0 ]]; then
     echo "No files to sync"
