@@ -2,3 +2,7 @@ if [[ "$(uname)" = "Linux" && -z "$SSH_AGENT_PID" ]]; then
   eval "$(ssh-agent -s)"
   ssh-add
 fi
+# Run an optional command with the agent, e.g., `rk-ssh-start codex <path>`
+if (( $# )); then
+  "$@"
+fi
