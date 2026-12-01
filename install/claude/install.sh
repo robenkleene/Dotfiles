@@ -23,14 +23,6 @@ if [[ "$executable_path" != "$HOME/.local/bin/claude" ]]; then
     echo "Warning: $HOME/.claude/ is a symlink for alternative install" >&2
   fi
 
-  if [ ! -e "$HOME/.claude/CLAUDE.md" ]; then
-    cd "$(dirname "$0")" && cd ../.. || exit 1
-    source_dir=$(pwd -P);
-    if [ -e "$source_dir/claude/CLAUDE.md" ]; then 
-      ln -s "$source_dir/claude/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
-    fi
-  fi
-
   if [ ! -e "$HOME/.claude/commands" ]; then
     cd "$(dirname "$0")" && cd ../.. || exit 1
     source_dir=$(pwd -P);
