@@ -11,12 +11,10 @@ DOTFILES=(
     ".bin-local/**"
     ".bin/**"
     ".claude-local/**"
-    ".claude/CLAUDE.md"
     ".claude/commands/*.md"
     ".claude/settings.json"
     ".agents/AGENTS.md"
     ".agents/skills/**"
-    ".codex/AGENTS.md"
     ".config/Code/User/snippets/*.json"
     ".config/nvim/init.lua"
     ".config/tmux/*.conf"
@@ -159,12 +157,13 @@ for item in "${DOTFILES[@]}"; do
     fi
 done
 
-# `~/.claude/skills` and `~/.codex/skills` also have directories the apps
-# manage themselves (e.g., Claude's `synced`, Codex's `.system`), so only sync
-# the symlinks into `~/.agents/skills`
+# Only sync the Claude Code and Codex files that are symlinks into `~/.agents`
+# (the instructions and skills), because the apps also put their own files in
+# these places (e.g., Claude's `synced` and Codex's `.system` skills)
 shopt -s nullglob
-for link in "$HOME"/.claude/skills/* "$HOME"/.codex/skills/*; do
-    if [[ -L "$link" && "$(readlink "$link")" == "$HOME/.agents/skills/"* ]]; then
+for link in "$HOME/.claude/CLAUDE.md" "$HOME/.codex/AGENTS.md" \
+    "$HOME"/.claude/skills/* "$HOME"/.codex/skills/*; do
+    if [[ -L "$link" && "$(readlink "$link")" == "$HOME/.agents/"* ]]; then
         paths_to_sync+=("./${link#$HOME/}")
     fi
 done
