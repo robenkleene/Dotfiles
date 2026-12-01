@@ -14,3 +14,7 @@ brew 'universal-ctags'
 brew 'vim'
 brew 'yazi'
 brew 'zsh'
+
+tap 'robenkleene/tap', trusted: true
+brew 'rep-grep', trusted: true
+brew 'ren-find', trusted: true
