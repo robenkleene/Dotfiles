@@ -9,7 +9,7 @@ fi
 # Each pane is listed with its quoted `tmux` target (`'<session>:<window>.<pane>'`)
 # and window name, so it can be found to quit the command, e.g., with `tmux
 # switch-client -t <target>`
-panes=$(tmux list-panes -a -F "#{pane_current_command}"$'\t'"'#{session_name}:#{window_index}.#{pane_index}' (#{window_name})" | grep --extended-regexp --invert-match $'^(zsh|bash|fish|nu)\t')
+panes=$(tmux list-panes -a -F "'#{session_name}:#{window_index}.#{pane_index}' (#{window_name})"$'\t'"#{pane_current_command}" | grep --extended-regexp --invert-match $'\t(zsh|bash|fish|nu)$')
 status=$?
 if [[ $status -eq 0 ]]; then
   echo "Panes found running commands:" >&2
