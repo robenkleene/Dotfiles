@@ -1,1 +1,2 @@
+- `-c`, `--continue`: Restart last session in this directory
 - `--dangerously-skip-permissions`
