@@ -10,7 +10,6 @@ set -euo pipefail
 DOTFILES=(
     ".bin-local/**"
     ".bin/**"
-    ".claude-local/**"
     ".claude/commands/*.md"
     ".claude/settings.json"
     ".agents/AGENTS.md"
