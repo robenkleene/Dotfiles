@@ -30,8 +30,8 @@ theme = robenkleene
 
 # Initial window size in grid cells, without this the last window size is used
 # This sometimes causes a flash of the window at the wrong size before moving
-window-width = 160
-window-height = 48
+window-width = 80
+window-height = 24
 
 # `never` starts each launch from the config, instead of restoring the previous
 # session's windows, tabs, and sizes. With the default, the quick terminal's
