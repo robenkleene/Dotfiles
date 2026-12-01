@@ -159,10 +159,11 @@ for item in "${DOTFILES[@]}"; do
     fi
 done
 
-# `~/.claude/skills` also has directories Claude manages itself (e.g.,
-# `synced`), so only sync the symlinks into `~/.agents/skills`
+# `~/.claude/skills` and `~/.codex/skills` also have directories the apps
+# manage themselves (e.g., Claude's `synced`, Codex's `.system`), so only sync
+# the symlinks into `~/.agents/skills`
 shopt -s nullglob
-for link in "$HOME"/.claude/skills/*; do
+for link in "$HOME"/.claude/skills/* "$HOME"/.codex/skills/*; do
     if [[ -L "$link" && "$(readlink "$link")" == "$HOME/.agents/skills/"* ]]; then
         paths_to_sync+=("./${link#$HOME/}")
     fi
