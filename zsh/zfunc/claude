@@ -1,0 +1,2 @@
+# Start the SSH agent first so Claude Code can always use SSH
+rk-ssh-start command claude "$@"
