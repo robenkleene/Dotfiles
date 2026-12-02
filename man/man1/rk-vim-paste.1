@@ -21,8 +21,78 @@ effect of pasting character\-wise instead of line\-wise)
 \f[CR]\(har \(hap <register>\f[R]: Paste in insert mode without
 indenting
 .SH System Clipboard
-Use \f[CR]:set paste\f[R] to paste from the system clipboard without
-using Vim\(cqs indent.
+Pasting with the terminal (e.g., \f[CR]command\-v\f[R]) sends the
+clipboard text to Vim as input, the same as typing it.
+Bracketed paste lets Vim tell the two apart, so the text is inserted
+literally instead of being run as commands or reindented.
+.SS Bracketed Paste
+.IP \(bu 2
+The terminal wraps pasted text in \f[CR]ESC[200\(ti\f[R] and
+\f[CR]ESC[201\(ti\f[R], but only after the app enables bracketed paste
+by sending \f[CR]ESC[?2004h\f[R]
+.IP \(bu 2
+Vim sends \f[CR]t_BE\f[R] to enable it on startup, and recognizes
+\f[CR]t_PS\f[R] and \f[CR]t_PE\f[R] as the start and end of a paste
+(\f[CR]t_BD\f[R] disables it on exit)
+.IP \(bu 2
+In normal mode, a paste inserts the text before the cursor, then returns
+to normal mode
+.IP \(bu 2
+In insert mode, the text is inserted without \f[CR]autoindent\f[R],
+abbreviations, or mappings applying to it
+.IP \(bu 2
+In command\-line mode, the text is inserted into the command line
+.IP \(bu 2
+The paste is undone with a single \f[CR]u\f[R]
+.IP \(bu 2
+The text doesn\(cqt go through a register, so it can\(cqt be used with a
+count or an operator (use \f[CR]\(dq+p\f[R] or \f[CR]\(dq*p\f[R] for
+that)
+.IP \(bu 2
+In Neovim, pastes are handled by \f[CR]vim.paste()\f[R] and can also be
+repeated with \f[CR].\f[R]
+.IP \(bu 2
+See \f[CR]:h xterm\-bracketed\-paste\f[R]
+.SS Without Bracketed Paste
+If bracketed paste is off, a paste in normal mode runs the text as
+commands.
+E.g., pasting \f[CR]hello world\f[R] runs \f[CR]h\f[R], \f[CR]e\f[R],
+\f[CR]l\f[R], \f[CR]l\f[R], then \f[CR]o\f[R] opens a new line and
+inserts the rest.
+In insert mode, each line is reindented by \f[CR]autoindent\f[R], so the
+indentation stacks up.
+.SS Troubleshooting
+.IP \(bu 2
+\f[CR]:set t_BE?\f[R]: Check if bracketed paste is enabled (it\(cqs
+empty if it\(cqs off)
+.IP \(bu 2
+Vim sets the codes from the \f[CR]BE\f[R], \f[CR]BD\f[R], \f[CR]PS\f[R],
+and \f[CR]PE\f[R] terminfo capabilities for \f[CR]$TERM\f[R], and from
+its built\-in codes for \f[CR]xterm\f[R]\-like terminals
+.IP \(bu 2
+\f[CR]infocmp \-x <term> | grep \-o \(aqBE=[\(ha,]*\(aq\f[R]: Check if a
+terminfo entry includes bracketed paste
+.IP \(bu 2
+Inside \f[CR]tmux\f[R], \f[CR]$TERM\f[R] is \f[CR]tmux\-256color\f[R] or
+\f[CR]screen\-256color\f[R], whose terminfo only includes bracketed
+paste in newer versions of \f[CR]ncurses\f[R]
+.IP \(bu 2
+\f[CR]tmux\f[R] passes bracketed paste through to an app only if the app
+enabled it
+.IP \(bu 2
+If the terminfo entry is missing bracketed paste, set the codes in the
+\f[CR]vimrc\f[R]:
+.IP
+.EX
+let &t_BE = \(dq\(rs<Esc>[?2004h\(dq
+let &t_BD = \(dq\(rs<Esc>[?2004l\(dq
+let &t_PS = \(dq\(rs<Esc>[200\(ti\(dq
+let &t_PE = \(dq\(rs<Esc>[201\(ti\(dq
+.EE
+.SS Paste Option
+Before bracketed paste, \f[CR]:set paste\f[R] was used to paste from the
+system clipboard without using Vim\(cqs indent.
+It\(cqs not needed when bracketed paste is enabled.
 .PP
 The \f[CR]unimpaired\f[R] plugin sets these bindings to assist with that
 process:
