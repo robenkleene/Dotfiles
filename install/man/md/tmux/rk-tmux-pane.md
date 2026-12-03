@@ -15,7 +15,7 @@
 
 - `<prefix>"`: Add horizontal pane
 - `<prefix>%`: Add vertical pane
-- `<prefix>*`, `:new-pane`: Add floating pane
+- `<prefix>*`, `:new-pane`: Add floating pane (close it with `<prefix>x`)
 - `:kill-pane -a`: Kill other panes
 - `<prefix>x`: Kill pane
 
