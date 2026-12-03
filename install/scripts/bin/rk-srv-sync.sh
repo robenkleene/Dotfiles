@@ -175,16 +175,40 @@ fi
 
 cd "$HOME"
 
-rsync_flags="-avRL"
+# `--files-from` implies `-R` (recreate the paths relative to `$HOME` on the
+# remote) but disables the `-r` from `-a`, so `-r` is needed to copy the
+# directories in the list recursively
+rsync_flags=(-arL --files-from=-)
 if [[ "$verbose" = true ]]; then
-    rsync_flags="-avvRL --itemize-changes"
+    rsync_flags+=(-vv --itemize-changes)
+else
+    rsync_flags+=(-v)
+fi
+if [[ "$dry" = true ]]; then
+    echo "Dry run"
+    rsync_flags+=(--dry-run)
 fi
 
-# Ignore `[[ $? -eq 23 ]]` which happens with too many duplicate filenames,
-# which happens because the `-R` flag implicitly addes the parent directory
-if [[ "$dry" = false ]]; then
-    rsync $rsync_flags "${paths_to_sync[@]}" "$hostname:~/" || [[ $? -eq 23 ]]
-else
-    echo "Dry run"
-    rsync $rsync_flags --dry-run "${paths_to_sync[@]}" "$hostname:~/" || [[ $? -eq 23 ]]
+# Recover from a stale SSH multiplexing master, i.e., one that's still running
+# but refuses new sessions (e.g., after a network change or the remote
+# rebooting), which otherwise forces a new login and disables multiplexing.
+# Probe through the master without prompting, and if that fails, `-O stop`
+# makes the old master stop accepting new sessions (existing sessions keep
+# running), so the rsync connection below becomes the new master.
+if ssh -O check "$hostname" 2>/dev/null &&
+    ! ssh -o BatchMode=yes -o ControlMaster=no -o ConnectTimeout=10 \
+        "$hostname" true 2>/dev/null; then
+    ssh -O stop "$hostname" 2>/dev/null || true
 fi
+
+# Ignore exit code 23 (partial transfer due to error), and filter the
+# corresponding `child ... exited with status 23` warning from stderr, leaving
+# any other errors visible. The cause of the 23 is unknown; it's not the
+# duplicate parent directories from `-R` (it only happens with a remote).
+filter_status_23() {
+    grep --line-buffered -v 'exited with status 23' >&2 || true
+}
+
+printf '%s\n' "${paths_to_sync[@]}" |
+    rsync "${rsync_flags[@]}" . "$hostname:~/" 2> >(filter_status_23) ||
+    [[ $? -eq 23 ]]
