@@ -11,7 +11,7 @@ local function entry()
 	if preview_maximized() then
 		ya.emit("plugin", { "toggle-pane", "max-preview" })
 	else
-		ya.emit("quit", {})
+		ya.emit("escape", {})
 	end
 end
 
