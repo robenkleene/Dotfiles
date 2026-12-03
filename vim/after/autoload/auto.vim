@@ -26,7 +26,7 @@ endfunction
 
 function! auto#HighlightInactiveWindows() abort
   if &background ==# 'light'
-    highlight NormalNC guifg=#444444 ctermfg=238 guibg=#eeeeee ctermbg=255
+    highlight NormalNC guifg=#444444 ctermfg=238 guibg=#e4e4e4 ctermbg=254
   else
     highlight NormalNC guifg=#bcbcbc ctermfg=250 guibg=#303030 ctermbg=236
   endif
