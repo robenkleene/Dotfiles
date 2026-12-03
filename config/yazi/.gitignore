@@ -1,4 +1,6 @@
 # Installed by `ya pkg install` from `package.toml`
-/plugins/
+/plugins/*
+# Local plugin, not from `package.toml`
+!/plugins/restore-or-quit.yazi/
 # Excluded like SSH configuration
 vfs.toml

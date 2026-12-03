@@ -3,6 +3,11 @@ on = "T"
 run = "plugin toggle-pane max-preview"
 desc = "Maximize or restore the preview pane"
 
+[[mgr.prepend_keymap]]
+on = "q"
+run = "plugin restore-or-quit"
+desc = "Restore the maximized preview pane, otherwise quit"
+
 # Copy through `_rk-tmux-safecopy.sh` (`tmux loadb -w`) like Vim because tmux
 # doesn't reliably forward yazi's own `OSC 52` to the local clipboard
 [[mgr.prepend_keymap]]
