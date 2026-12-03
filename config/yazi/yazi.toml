@@ -2,6 +2,8 @@
 # Sort by modification time, most recent first
 sort_by = "mtime"
 sort_reverse = true
+# Show the modification time next to each file
+linemode = "mtime"
 
 [preview]
 # Raise the image size limit (default 600x900) so full screen previews
