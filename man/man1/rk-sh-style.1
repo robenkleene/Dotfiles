@@ -7,3 +7,24 @@ Use lowercase for local variables (e.g., \f[CR]hostname\f[R],
 .IP \(bu 2
 Reserve UPPERCASE for exported environment variables (e.g.,
 \f[CR]PATH\f[R], \f[CR]HOME\f[R])
+.SH Temporary Files
+.IP \(bu 2
+A script that needs temporary files makes its own folder with
+\f[CR]mktemp \-d\f[R], records the path, and deletes exactly that path
+when it exits, in a \f[CR]trap ... EXIT\f[R], so it\(cqs deleted after
+an error or a signal too
+.IP \(bu 2
+Never clean up temporary files by a pattern (e.g.,
+\f[CR]rm \-rf /tmp/foo\-*\f[R]): a pattern can match another run\(cqs
+folder that\(cqs still in use, or an unrelated folder that happens to
+share the prefix
+.IP \(bu 2
+The same goes for a temporary folder on another machine (e.g., over
+\f[CR]ssh\f[R]): the process that created it deletes it, by the path
+\f[CR]mktemp\f[R] printed
+.SH Examples
+.IP
+.EX
+tmp_dir=$(mktemp \-d \(dq${TMPDIR:\-/tmp}/foo\-XXXXXX\(dq)
+trap \(aqrm \-rf \(dq$tmp_dir\(dq\(aq EXIT
+.EE
