@@ -3,6 +3,12 @@
     "type": "command",
     "command": "~/.claude/file-suggestion.sh"
   },
+  "permissions": {
+    "allow": [
+      "Bash(git push:*)",
+      "Bash(git -C * push:*)"
+    ]
+  },
   "env": {
     "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "1",
     "CLAUDE_CODE_AUTO_CONNECT_IDE": "false"
