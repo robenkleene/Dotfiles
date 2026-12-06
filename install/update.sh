@@ -53,6 +53,8 @@ for file in *; do
 
   safe_symlink "$source_dir/$file" "$HOME/.$file"
 done
+mkdir -p "$HOME/.codex"
+safe_symlink "$source_dir/codex/config.toml" "$HOME/.codex/config.toml"
 cd - > /dev/null
 
 # The private `Settings` repo is only cloned on personal machines
