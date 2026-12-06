@@ -34,6 +34,8 @@
   },
   "tui": "fullscreen",
   "preferredNotifChannel": "terminal_bell",
+  "remoteControlAtStartup": true,
   "showTips": false,
-  "remoteControlAtStartup": true
+  "agentPushNotifEnabled": true,
+  "inputNeededNotifEnabled": true
 }
