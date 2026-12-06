@@ -4,3 +4,6 @@
 
 # Except
 !config.toml
+!/app-server-daemon/
+/app-server-daemon/*
+!/app-server-daemon/settings.json
