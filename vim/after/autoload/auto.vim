@@ -32,7 +32,7 @@ function! auto#HighlightInactiveWindows() abort
   endif
   " A duller version of the terminal cursor color (`#00BB00` with `#FFFFFF`
   " text)
-  highlight InactiveCursor guifg=#FFFFFF ctermfg=7 guibg=#008700 ctermbg=28
+  highlight InactiveCursor guifg=#FFFFFF ctermfg=7 guibg=#5F8700 ctermbg=64
 endfunction
 
 " Highlight the character under the cursor in the window `a:winid`, the
