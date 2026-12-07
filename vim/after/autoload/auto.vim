@@ -30,6 +30,29 @@ function! auto#HighlightInactiveWindows() abort
   else
     highlight NormalNC guifg=#bcbcbc ctermfg=250 guibg=#303030 ctermbg=236
   endif
+  " A duller version of the terminal cursor color (`#00BB00` with `#FFFFFF`
+  " text)
+  highlight InactiveCursor guifg=#FFFFFF ctermfg=7 guibg=#008700 ctermbg=28
+endfunction
+
+" Highlight the character under the cursor in the window `a:winid`, the
+" length is the character's byte count so multibyte characters are covered
+function! auto#MarkInactiveCursor(winid) abort
+  call auto#UnmarkInactiveCursor(a:winid)
+  let l:pos = getcurpos(a:winid)
+  let l:line = get(getbufline(winbufnr(a:winid), l:pos[1]), 0, '')
+  let l:len = max([1, strlen(matchstr(l:line, '\%' . l:pos[2] . 'c.'))])
+  let l:id = matchaddpos('InactiveCursor', [[l:pos[1], l:pos[2], l:len]], 10,
+        \ -1, {'window': a:winid})
+  call setwinvar(a:winid, 'inactive_cursor_match', l:id)
+endfunction
+
+function! auto#UnmarkInactiveCursor(winid) abort
+  let l:id = getwinvar(a:winid, 'inactive_cursor_match', -1)
+  if l:id != -1
+    silent! call matchdelete(l:id, a:winid)
+    call setwinvar(a:winid, 'inactive_cursor_match', -1)
+  endif
 endfunction
 
 " - `Comment`: Secondary text, light grey on a dark background and dark grey on

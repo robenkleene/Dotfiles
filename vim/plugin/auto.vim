@@ -57,6 +57,15 @@ if !has('nvim') && exists('+wincolor')
     autocmd VimEnter * call map(range(1, winnr('$')), {_, n -> n == winnr() ? 0 : setwinvar(n, '&wincolor', 'NormalNC')})
   augroup END
 endif
+" Mark the last cursor position in inactive windows with `InactiveCursor`
+augroup inactive_cursor
+  autocmd!
+  autocmd WinEnter,BufWinEnter * call auto#UnmarkInactiveCursor(win_getid())
+  autocmd WinLeave * call auto#MarkInactiveCursor(win_getid())
+  " `VimEnter` marks windows opened at startup (e.g., `vim -o`), which never
+  " get a `WinLeave`
+  autocmd VimEnter * call map(range(1, winnr('$')), {_, n -> n == winnr() ? 0 : auto#MarkInactiveCursor(win_getid(n))})
+augroup END
 
 augroup executable_files
   autocmd!
