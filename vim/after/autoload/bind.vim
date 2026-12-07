@@ -137,3 +137,13 @@ function! s:ParseConflicts(lines) abort
   endfor
   return l:conflicts
 endfunction
+
+" `l:pos.line > 0` passes through clicks on a status line or separator, so
+" dragging to resize windows still works
+function! bind#LeftMouse() abort
+  let l:pos = getmousepos()
+  if l:pos.line > 0 && l:pos.winid != win_getid()
+    return "\<Cmd>call win_gotoid(" . l:pos.winid . ")\<CR>"
+  endif
+  return "\<LeftMouse>"
+endfunction

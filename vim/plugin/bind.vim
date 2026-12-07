@@ -66,3 +66,8 @@ command! ConflictClose call bind#ConflictClose()
 
 " Clean history
 cnoremap <C-X><C-P> <C-\>ebind#FixPreviousCommand()<CR>
+
+" Clicking an inactive window only focuses it, instead of also moving the
+" cursor to the click
+nnoremap <expr> <LeftMouse> bind#LeftMouse()
+inoremap <expr> <LeftMouse> bind#LeftMouse()
