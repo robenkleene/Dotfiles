@@ -1,5 +1,6 @@
 - Use real headers (`## Foo`) instead of bold-as-header (`**Foo:**`)
 - Never hard-wrap text or add whitespace for alignment or looks. Write each paragraph and each list item on one line, and let the editor wrap it. E.g., don't break a list item over several lines with its continuation lines indented to line up under its text. Padding table cells (see Tables) is the one exception.
+- Never indent fenced code blocks. Keep the fences and the code flush left, even when the block follows a list item. E.g., don't indent a code block under a numbered step so it sits inside the list; put it flush left after the step instead.
 - Never use hierarchical (nested) lists. Keep every list flat, and use headers to group items instead. E.g., don't do `1. Foo` followed by indented sub-items; instead use a header (`### Foo`) followed by a flat list.
 
 # Code Pointer Format
