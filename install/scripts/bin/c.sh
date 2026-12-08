@@ -5,7 +5,8 @@ set -euo pipefail
 usage() {
   echo "Usage: $(basename "$0") [-H] [<path>...]"
   echo ""
-  echo "Copies the absolute <path>s, or STDIN if there are none."
+  echo "Copies the absolute <path>s, or STDIN if there are none, without the"
+  echo "trailing newline if STDIN is a single line."
   echo ""
   echo "Options:"
   echo "  -H  Copy in host format (<host>:<path>), for \`ssh\`, \`scp\`, etc."
@@ -46,7 +47,19 @@ elif [[ $# -gt 0 ]]; then
   # `$(...)` strips `rk-path-abs`'s trailing newline so it isn't copied
   path=$(~/.bin/rk-path-abs "$@")
 else
-  exec ~/.bin/nobin/_rk-tmux-safecopy.sh
+  # `printf x` keeps `$(...)` from stripping trailing newlines, then it's
+  # removed
+  text=$(cat; printf x)
+  text=${text%x}
+  # Drop the trailing newline of a single line, for `p -H <host>:<path> | c`,
+  # which copies the path `p` wrote to, since pasting it with the newline
+  # would run the command it's pasted into. Text with several lines is
+  # copied as is.
+  if [[ ${text%$'\n'} != *$'\n'* ]]; then
+    text=${text%$'\n'}
+  fi
+  printf '%s' "$text" | ~/.bin/nobin/_rk-tmux-safecopy.sh
+  exit 0
 fi
 
 printf '%s' "$path" | ~/.bin/nobin/_rk-tmux-safecopy.sh
