@@ -12,7 +12,16 @@ if ~/.bin/nobin/_rk-system-clipboard.sh; then
   exec pbcopy
 fi
 
+# `printf x` keeps `$(...)` from stripping trailing newlines, then it's removed
+text=$(cat; printf x)
+text=${text%x}
+
+# Outside tmux, `_rk-tmux-safepaste.sh` still pastes from the tmux buffer if there's a server, so load it there too
+if command -v tmux &>/dev/null && tmux has-session 2>/dev/null; then
+  printf '%s' "$text" | tmux loadb -
+fi
+
 # `{ : >/dev/tty; }` checks that a controlling terminal exists before writing `OSC 52` to it
 if { : >/dev/tty; } 2>/dev/null; then
-  printf '\e]52;c;%s\a' "$(base64 | tr -d '\n')" > /dev/tty
+  printf '\e]52;c;%s\a' "$(printf '%s' "$text" | base64 | tr -d '\n')" > /dev/tty
 fi
