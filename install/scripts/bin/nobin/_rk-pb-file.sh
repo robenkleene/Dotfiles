@@ -41,24 +41,23 @@ if [[ $# -gt 1 || ( $host == true && ( $# -eq 0 || $1 != *:* ) ) ]]; then
   exit 1
 fi
 
-# `clipboard info` lists each type on the clipboard with its size, e.g., `«class PNGf», 366217, TIFF picture, 306394`
-clipboard_info=$(osascript -e 'clipboard info')
-
 image_class=""
-extension=""
-# The first `<class>:<extension>` pair found wins, so `«class PNGf»` is preferred when the clipboard offers several image types
-for candidate in "«class PNGf»:png" "JPEG picture:jpg" "TIFF picture:tiff" "GIF picture:gif"; do
-  if [[ $clipboard_info == *"${candidate%:*}"* ]]; then
-    image_class=${candidate%:*}
-    extension=${candidate##*:}
-    break
-  fi
-done
+extension="txt"
+# Only the system clipboard can hold an image, otherwise the tmux buffer is text
+if ~/.bin/nobin/_rk-system-clipboard.sh; then
+  # `clipboard info` lists each type on the clipboard with its size, e.g., `«class PNGf», 366217, TIFF picture, 306394`
+  clipboard_info=$(osascript -e 'clipboard info')
 
-if [[ -z "$image_class" ]]; then
-  if [[ $clipboard_info == *"«class utf8»"* ]]; then
-    extension="txt"
-  else
+  # The first `<class>:<extension>` pair found wins, so `«class PNGf»` is preferred when the clipboard offers several image types
+  for candidate in "«class PNGf»:png" "JPEG picture:jpg" "TIFF picture:tiff" "GIF picture:gif"; do
+    if [[ $clipboard_info == *"${candidate%:*}"* ]]; then
+      image_class=${candidate%:*}
+      extension=${candidate##*:}
+      break
+    fi
+  done
+
+  if [[ -z "$image_class" && $clipboard_info != *"«class utf8»"* ]]; then
     echo "Error: No image or text on the clipboard" >&2
     exit 1
   fi
@@ -110,8 +109,8 @@ on run argv
 end run
 EOF
   else
-    # `LANG=en_US.UTF-8` makes `pbpaste` output UTF-8 instead of mangling non-ASCII text under the `C` locale
-    LANG=en_US.UTF-8 pbpaste > "$path"
+    # The same clipboard `p` pastes from, i.e., the tmux buffer when the system clipboard isn't reachable
+    ~/.bin/nobin/_rk-tmux-safepaste.sh > "$path"
   fi
 }
 
