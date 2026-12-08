@@ -67,12 +67,10 @@ write_clipboard() {
     if [[ $path != /* ]]; then
       path=$PWD/$path
     fi
-    # `set eof f to 0` truncates an existing file, otherwise `write` leaves its trailing bytes in place
     osascript - "$path" <<EOF
 on run argv
   set f to open for access POSIX file (item 1 of argv) with write permission
   try
-    set eof f to 0
     write (the clipboard as $image_class) to f
   on error message
     close access f
