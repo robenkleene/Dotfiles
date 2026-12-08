@@ -5,6 +5,14 @@ augroup quickfix_height
   autocmd FileType qf execute min([line("$"), max([10, float2nr(&lines / 3)])]) . "wincmd _"
 augroup END
 
+augroup equalize_on_resize
+  autocmd!
+  " `wincmd =` on `VimResized` equalizes windows when the terminal resizes,
+  " instead of giving the change in size to the last window. This only
+  " equalizes the current tab.
+  autocmd VimResized * wincmd =
+augroup END
+
 
 " Remove commit files from `v:oldfiles` (note this doesn't touch the edited
 " files on disk, it filters the list when vim launches)
