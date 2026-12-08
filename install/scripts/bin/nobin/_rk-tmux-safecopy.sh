@@ -17,7 +17,8 @@ fi
 
 # `pbcopy` even inside tmux, since `-w` only reaches the system clipboard if the terminal supports `OSC 52`, and `_rk-tmux-safepaste.sh` pastes with `pbpaste`
 if ~/.bin/nobin/_rk-system-clipboard.sh; then
-  printf '%s' "$text" | pbcopy
+  # `LANG=en_US.UTF-8` makes `pbcopy` read UTF-8 instead of mangling non-ASCII text under the `C` locale
+  printf '%s' "$text" | LANG=en_US.UTF-8 pbcopy
 # Inside tmux, `-w` already sent `OSC 52`. `{ : >/dev/tty; }` checks that a controlling terminal exists before writing it.
 elif [[ -z "${TMUX:-}" ]] && { : >/dev/tty; } 2>/dev/null; then
   printf '\e]52;c;%s\a' "$(printf '%s' "$text" | base64 | tr -d '\n')" > /dev/tty
