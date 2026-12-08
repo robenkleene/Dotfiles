@@ -2,12 +2,7 @@
 
 set -euo pipefail
 
-# Use `command -v tmux &>/dev/null && tmux has-session 2>/dev/null` instead of
-# `$TMUX` because for `emacsclient`, the `$TMUX` variable is recorded when the
-# Emacs server was started.
-# if command -v tmux &>/dev/null && tmux has-session 2>/dev/null; then
-# Going back to straightfoward approach, if we need Emacs support we should add
-# custom support for it separately
+# `$TMUX` instead of `tmux has-session` keeps this simple, though it's wrong for `emacsclient`, whose `$TMUX` is from when the Emacs server started
 if [[ -n "${TMUX:-}" ]]; then
   # `-w` flag also syncs this to the system clipboard, including over SSH (with `OSC 52`)
   exec tmux loadb -w -
