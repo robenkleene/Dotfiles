@@ -3,7 +3,7 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: $(basename "$0") [<path>]"
+  echo "Usage: $(basename "$0") [-H] [<path>]"
   echo ""
   echo "Writes the image or text on the clipboard to <path>, and prints the path."
   echo ""
@@ -12,11 +12,18 @@ usage() {
   echo "<path> has no extension, the clipboard's (e.g., \`.png\`) is added."
   echo ""
   echo "Options:"
+  echo "  -H  <path> is on another host, in host format (<host>:<path>), e.g.,"
+  echo "      copied with \`c -H\`"
   echo "  -h  Help"
 }
 
-while getopts "h" option; do
+host=false
+
+while getopts "Hh" option; do
   case "$option" in
+    H)
+      host=true
+      ;;
     h)
       usage
       exit 0
@@ -29,7 +36,7 @@ while getopts "h" option; do
 done
 shift $((OPTIND - 1))
 
-if [[ $# -gt 1 ]]; then
+if [[ $# -gt 1 || ( $host == true && ( $# -eq 0 || $1 != *:* ) ) ]]; then
   usage >&2
   exit 1
 fi
@@ -57,7 +64,7 @@ if [[ -z "$image_class" ]]; then
   fi
 fi
 
-# Sets `p` to the file to write for the path `$1`: a new `clipboard-XXXXXX.$2` inside it if it's a directory, otherwise the path with `.$2` added if its name has no extension.
+# Sets `p` to the file to write for the path `$1`: a new `clipboard-XXXXXX.$2` inside it if it's a directory, otherwise the path with `.$2` added if its name has no extension. It's POSIX `sh` so the same code runs on the remote host with `-H`.
 resolve_path_sh='
 p=$1
 extension=$2
@@ -108,7 +115,25 @@ EOF
   fi
 }
 
-path=$(sh -c "$resolve_path_sh"'
+if [[ $host == true ]]; then
+  hostname=${1%%:*}
+  remote_path=${1#*:}
+  # `ssh` starts in the remote home directory, so an empty path means there
+  [[ -n "$remote_path" ]] || remote_path=.
+
+  tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/rk-pb-file-XXXXXX")
+  trap 'rm -rf "$tmp_dir"' EXIT
+  write_clipboard "$tmp_dir/clipboard"
+
+  # `remote_path` goes to the remote shell unquoted, since it's already in shell syntax, e.g., `c -H` escapes spaces with backslashes, and `~` should expand to the remote home directory
+  path=$(ssh "$hostname" "set -- $remote_path $extension
+$resolve_path_sh
+cat > \"\$p\" && printf '%s\n' \"\$p\"" < "$tmp_dir/clipboard")
+  # Print in host format, like `c -H`
+  echo "$hostname:$path"
+else
+  path=$(sh -c "$resolve_path_sh"'
 printf "%s\n" "$p"' sh "${1:-.}" "$extension")
-write_clipboard "$path"
-echo "$path"
+  write_clipboard "$path"
+  echo "$path"
+fi
