@@ -121,7 +121,7 @@ if [[ $host == true ]]; then
   # `ssh` starts in the remote home directory, so an empty path means there
   [[ -n "$remote_path" ]] || remote_path=.
 
-  tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/rk-pb-file-XXXXXX")
+  tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/_rk-pb-file-XXXXXX")
   trap 'rm -rf "$tmp_dir"' EXIT
   write_clipboard "$tmp_dir/clipboard"
 
