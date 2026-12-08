@@ -2,43 +2,12 @@
 
 set -euo pipefail
 
-usage() {
-  echo "Usage: $(basename "$0") [-H] [<path>]"
-  echo ""
-  echo "Writes the image or text on the clipboard to <path>, and prints the path."
-  echo ""
-  echo "If <path> is a directory, or there's no <path>, the file is a new"
-  echo "\`clipboard-XXXXXX.<extension>\` in it, or in the current directory. If"
-  echo "<path> has no extension, the clipboard's (e.g., \`.png\`) is added."
-  echo ""
-  echo "Options:"
-  echo "  -H  <path> is on another host, in host format (<host>:<path>), e.g.,"
-  echo "      copied with \`c -H\`"
-  echo "  -h  Help"
-}
+# Writes the clipboard to `<path>`, or to `<host>:<path>` with `-H`, and prints the path. It's run by `p`, which checks the arguments and documents them in `p -h`.
 
 host=false
-
-while getopts "Hh" option; do
-  case "$option" in
-    H)
-      host=true
-      ;;
-    h)
-      usage
-      exit 0
-      ;;
-    \?)
-      usage >&2
-      exit 1
-      ;;
-  esac
-done
-shift $((OPTIND - 1))
-
-if [[ $# -gt 1 || ( $host == true && ( $# -eq 0 || $1 != *:* ) ) ]]; then
-  usage >&2
-  exit 1
+if [[ $1 == -H ]]; then
+  host=true
+  shift
 fi
 
 image_class=""
@@ -134,7 +103,7 @@ cat > \"\$p\" && printf '%s\n' \"\$p\"" < "$tmp_dir/clipboard")
   echo "$hostname:$path"
 else
   path=$(sh -c "$resolve_path_sh"'
-printf "%s\n" "$p"' sh "${1:-.}" "$extension")
+printf "%s\n" "$p"' sh "$1" "$extension")
   write_clipboard "$path"
   echo "$path"
 fi

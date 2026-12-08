@@ -3,7 +3,8 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: $(basename "$0") [-H] [<path>]"
+  echo "Usage: $(basename "$0") [<path>]"
+  echo "       $(basename "$0") -H <host>:<path>"
   echo ""
   echo "Pastes to STDOUT, or writes the image or text on the clipboard to <path>"
   echo "and prints the path."
@@ -13,8 +14,7 @@ usage() {
   echo "clipboard's (e.g., \`.png\`) is added."
   echo ""
   echo "Options:"
-  echo "  -H  <path> is on another host, in host format (<host>:<path>), e.g.,"
-  echo "      copied with \`c -H\`"
+  echo "  -H  Write to <path> on <host>, e.g., a path copied with \`c -H\`"
   echo "  -h  Help"
 }
 
@@ -37,10 +37,15 @@ while getopts "Hh" option; do
 done
 shift $((OPTIND - 1))
 
+if [[ $# -gt 1 || ( $host == true && ( $# -eq 0 || $1 != *:* ) ) ]]; then
+  usage >&2
+  exit 1
+fi
+
 if [[ $host == true ]]; then
-  exec ~/.bin/nobin/_rk-pb-file.sh -H "$@"
+  exec ~/.bin/nobin/_rk-pb-file.sh -H "$1"
 elif [[ $# -gt 0 ]]; then
-  exec ~/.bin/nobin/_rk-pb-file.sh "$@"
+  exec ~/.bin/nobin/_rk-pb-file.sh "$1"
 else
   exec ~/.bin/nobin/_rk-tmux-safepaste.sh
 fi
