@@ -32,7 +32,7 @@ if ~/.bin/nobin/_rk-system-clipboard.sh; then
   fi
 fi
 
-# Sets `p` to the file to write for the path `$1`: a new `clipboard-XXXXXX.$2` inside it if it's a directory, otherwise the path with `.$2` added if its name has no extension, which must not exist yet. It's POSIX `sh` so the same code runs on the remote host with `-H`.
+# Sets `p` to the file to write for the path `$1`: a new `clipboard-XXXXXX.$2` inside it if it's a directory, otherwise the path with `.$2` added if its name has no extension, which must not exist yet. It's POSIX `sh` so the same code runs on the remote host with `-H`, and it's in single quotes, so it can't contain one.
 resolve_path_sh='
 p=$1
 extension=$2
@@ -47,6 +47,15 @@ if [ -d "$p" ]; then
   rm "$placeholder"
   p=$placeholder.$extension
 else
+  # `${p%/*}` is the folder to write into, e.g., `foo` for `foo/` or `foo/bar`, and an empty one is `/`
+  case $p in
+    */*) dir=${p%/*} ;;
+    *) dir=. ;;
+  esac
+  if [ ! -d "${dir:-/}" ]; then
+    echo "Error: No directory ${dir:-/}" >&2
+    exit 1
+  fi
   # `?*` keeps a leading `.` from counting as an extension, e.g., `.foo` becomes `.foo.txt`
   case ${p##*/} in
     ?*.*) ;;
