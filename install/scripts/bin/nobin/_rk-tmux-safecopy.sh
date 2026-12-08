@@ -13,7 +13,7 @@ if [[ -n "${TMUX:-}" ]]; then
   exec tmux loadb -w -
 fi
 
-if [[ "$(uname)" = "Darwin" && -z "${SSH_TTY:-}" ]]; then
+if ~/.bin/nobin/_rk-system-clipboard.sh; then
   exec pbcopy
 fi
 
