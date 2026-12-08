@@ -97,6 +97,11 @@ if [[ $host == true ]]; then
 
   # `remote_path` goes to the remote shell unquoted, since it's already in shell syntax, e.g., `c -H` escapes it with `printf %q`, and `~` should expand to the remote home directory
   path=$(ssh "$hostname" "set -- $remote_path $extension
+# More than two arguments means \`remote_path\` was split by an unescaped space
+if [ \$# -ne 2 ]; then
+  echo 'Error: The path splits into several words, give one path with its spaces escaped, e.g., as \`c -H\` copies it' >&2
+  exit 1
+fi
 $resolve_path_sh
 cat > \"\$p\" && printf '%s\n' \"\$p\"" < "$tmp_dir/clipboard")
   # Print in host format, like `c -H`

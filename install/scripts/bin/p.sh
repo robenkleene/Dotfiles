@@ -42,6 +42,12 @@ if [[ $# -gt 1 || ( $host == true && ( $# -eq 0 || $1 != *:* ) ) ]]; then
   exit 1
 fi
 
+# The remote shell would run each line after the first as a command, e.g., when several paths from `c -H` are pasted
+if [[ $host == true && $1 == *$'\n'* ]]; then
+  echo "Error: The path has more than one line, give one path" >&2
+  exit 1
+fi
+
 if [[ $host == true ]]; then
   exec ~/.bin/nobin/_rk-pb-file.sh -H "$1"
 elif [[ $# -gt 0 ]]; then
