@@ -68,6 +68,24 @@ else
 fi
 '
 
+# Prints the path `$p` the way `c <path>` copies it, i.e., absolute, with the home directory as `~` and spaces escaped, so `p -H <host>:<path> | c` copies a path to use on that host. Like `resolve_path_sh`, it's POSIX `sh` in single quotes, so it can't contain one.
+print_path_sh='
+case $p in
+  */*) dir=${p%/*} ;;
+  *) dir=. ;;
+esac
+base=$(cd "${dir:-/}" && pwd -P) || exit
+# Keep the root directory from making `//`
+case $base in
+  /) base= ;;
+esac
+abs=$base/${p##*/}
+case $abs in
+  "$HOME"/*) abs="~${abs#"$HOME"}" ;;
+esac
+printf "%s\n" "$abs" | sed "s/ /\\\\ /g"
+'
+
 # Writes the clipboard to the local file `$1`
 write_clipboard() {
   local path=$1
@@ -114,9 +132,9 @@ if [ \$# -ne 2 ]; then
   exit 1
 fi
 $resolve_path_sh
-cat > \"\$p\" && printf '%s\n' \"\$p\"" < "$tmp_dir/clipboard")
-  # Print in host format, like `c -H`
-  echo "$hostname:$path"
+cat > \"\$p\" || exit
+$print_path_sh" < "$tmp_dir/clipboard")
+  echo "$path"
 else
   path=$(sh -c "$resolve_path_sh"'
 printf "%s\n" "$p"' sh "$1" "$extension")

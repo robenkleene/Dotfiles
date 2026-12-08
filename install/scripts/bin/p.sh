@@ -14,7 +14,9 @@ usage() {
   echo "clipboard's (e.g., \`.png\`) is added. An existing file isn't overwritten."
   echo ""
   echo "Options:"
-  echo "  -H  Write to <path> on <host>, e.g., a path copied with \`c -H\`"
+  echo "  -H  Write to <path> on <host>, e.g., a path copied with \`c -H\`, and print"
+  echo "      the path as it's used on <host>, e.g., to copy it with"
+  echo "      \`p -H <host>:<path> | c\`"
   echo "  -h  Help"
 }
 
