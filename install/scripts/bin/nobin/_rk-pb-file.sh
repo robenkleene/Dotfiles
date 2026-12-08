@@ -95,7 +95,7 @@ if [[ $host == true ]]; then
   trap 'rm -rf "$tmp_dir"' EXIT
   write_clipboard "$tmp_dir/clipboard"
 
-  # `remote_path` goes to the remote shell unquoted, since it's already in shell syntax, e.g., `c -H` escapes spaces with backslashes, and `~` should expand to the remote home directory
+  # `remote_path` goes to the remote shell unquoted, since it's already in shell syntax, e.g., `c -H` escapes it with `printf %q`, and `~` should expand to the remote home directory
   path=$(ssh "$hostname" "set -- $remote_path $extension
 $resolve_path_sh
 cat > \"\$p\" && printf '%s\n' \"\$p\"" < "$tmp_dir/clipboard")

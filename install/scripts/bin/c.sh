@@ -36,9 +36,12 @@ if [[ $host == true ]]; then
   # paths
   [[ $# -gt 0 ]] || set -- "$PWD"
   # `realpath` instead of `rk-path-abs` because `~` would expand to the remote
-  # home directory, and `s| |\\\\ |g` escapes spaces with backslashes for
-  # shell-safe paths
-  path=$(realpath "$@" | sed "s|^|$(hostname):|; s| |\\\\ |g")
+  # home directory, and `%q` escapes each path for the shell, e.g., for
+  # `p -H`, which passes it to the remote shell
+  hostname=$(hostname)
+  path=$(realpath "$@" | while IFS= read -r line; do
+    printf '%s:%q\n' "$hostname" "$line"
+  done)
 elif [[ $# -gt 0 ]]; then
   # `$(...)` strips `rk-path-abs`'s trailing newline so it isn't copied
   path=$(~/.bin/rk-path-abs "$@")
