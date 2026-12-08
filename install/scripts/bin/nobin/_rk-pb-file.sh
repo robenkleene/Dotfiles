@@ -109,8 +109,10 @@ on run argv
 end run
 EOF
   else
-    # The same clipboard `p` pastes from, i.e., the tmux buffer when the system clipboard isn't reachable
-    ~/.bin/nobin/_rk-tmux-safepaste.sh > "$path"
+    # The same clipboard `p` pastes from, i.e., the tmux buffer when the system clipboard isn't reachable. It's read before writing, so a failure leaves no empty file, and `printf x` keeps `$(...)` from stripping trailing newlines.
+    local text
+    text=$(~/.bin/nobin/_rk-tmux-safepaste.sh && printf x)
+    printf '%s' "${text%x}" > "$path"
   fi
 }
 
