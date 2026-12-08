@@ -32,7 +32,7 @@ if ~/.bin/nobin/_rk-system-clipboard.sh; then
   fi
 fi
 
-# Sets `p` to the file to write for the path `$1`: a new `clipboard-XXXXXX.$2` inside it if it's a directory, otherwise the path with `.$2` added if its name has no extension. It's POSIX `sh` so the same code runs on the remote host with `-H`.
+# Sets `p` to the file to write for the path `$1`: a new `clipboard-XXXXXX.$2` inside it if it's a directory, otherwise the path with `.$2` added if its name has no extension, which must not exist yet. It's POSIX `sh` so the same code runs on the remote host with `-H`.
 resolve_path_sh='
 p=$1
 extension=$2
@@ -52,6 +52,10 @@ else
     ?*.*) ;;
     *) p=$p.$extension ;;
   esac
+  if [ -e "$p" ]; then
+    echo "Error: $p already exists" >&2
+    exit 1
+  fi
 fi
 '
 

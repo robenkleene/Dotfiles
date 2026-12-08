@@ -11,7 +11,7 @@ usage() {
   echo ""
   echo "If <path> is a directory, the file is a new"
   echo "\`clipboard-XXXXXX.<extension>\` in it. If <path> has no extension, the"
-  echo "clipboard's (e.g., \`.png\`) is added."
+  echo "clipboard's (e.g., \`.png\`) is added. An existing file isn't overwritten."
   echo ""
   echo "Options:"
   echo "  -H  Write to <path> on <host>, e.g., a path copied with \`c -H\`"
