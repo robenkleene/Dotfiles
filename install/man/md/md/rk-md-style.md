@@ -1,6 +1,6 @@
 - Use real headers (`## Foo`) instead of bold-as-header (`**Foo:**`)
 - Never hard-wrap text or add whitespace for alignment or looks. Write each paragraph and each list item on one line, and let the editor wrap it. E.g., don't break a list item over several lines with its continuation lines indented to line up under its text. Padding table cells (see Tables) is the one exception.
-- Never indent fenced code blocks or images. Keep them flush left, even when they follow a list item. E.g., don't indent a code block or an image under a numbered step so it sits inside the list; put it flush left after the step instead.
+- Never indent anything under a list item, e.g., code blocks, images, tables, or follow-on paragraphs. Keep it flush left after the item instead, and number the items after it explicitly so the list carries on from the right number. E.g., don't indent a code block under a numbered step so it sits inside the list.
 - Never use hierarchical (nested) lists. Keep every list flat, and use headers to group items instead. E.g., don't do `1. Foo` followed by indented sub-items; instead use a header (`### Foo`) followed by a flat list.
 
 # Code Pointer Format
@@ -33,10 +33,8 @@ If the code is only inline, use the normal:
 
 ## Code Pointer Rules
 
-- Every file reference must use the code pointer format. Never reference a file as bare text, inline code, or in a table without a proper code pointer
- link.
-- When referencing a specific location in a file (e.g., a class, function, or line), always include the exact line number. Never reference a specific
-part of a file without a line number.
+- Every file reference must use the code pointer format. Never reference a file as bare text, inline code, or in a table without a proper code pointer link.
+- When referencing a specific location in a file (e.g., a class, function, or line), always include the exact line number. Never reference a specific part of a file without a line number.
 - Never put `'s` after inline code. E.g., write `foo` `bar:` instead of `foo`'s `bar:`. The possessive creates rendering conversion issues.
 
 # Tables
