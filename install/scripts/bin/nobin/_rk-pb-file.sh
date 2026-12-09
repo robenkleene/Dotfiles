@@ -2,13 +2,24 @@
 
 set -euo pipefail
 
-# Writes the clipboard to `<path>`, or to `<host>:<path>` with `-H`, and prints the path. It's run by `p`, which checks the arguments and documents them in `p -h`.
+# Writes the clipboard to `<path>`, or to `<host>:<path>` with `-H`, and prints the path, in host format with `-H`, unless `-l` is also given. It's run by `p`, which checks the arguments and documents them in `p -h`.
 
 host=false
-if [[ $1 == -H ]]; then
-  host=true
-  shift
-fi
+host_local=false
+while getopts "Hl" option; do
+  case "$option" in
+    H)
+      host=true
+      ;;
+    l)
+      host_local=true
+      ;;
+    *)
+      exit 1
+      ;;
+  esac
+done
+shift $((OPTIND - 1))
 
 image_class=""
 extension="txt"
@@ -68,7 +79,7 @@ else
 fi
 '
 
-# Prints the path `$p` the way `c <path>` copies it, i.e., absolute, with the home directory as `~` and spaces escaped, so `p -H <host>:<path> | c` copies a path to use on that host. Like `resolve_path_sh`, it's POSIX `sh` in single quotes, so it can't contain one.
+# Prints the remote home directory and the absolute path of `$p`, each on a line, for the local side to format, since `printf %q` isn't POSIX. Like `resolve_path_sh`, it's POSIX `sh` in single quotes, so it can't contain one.
 print_path_sh='
 case $p in
   */*) dir=${p%/*} ;;
@@ -79,11 +90,7 @@ base=$(cd "${dir:-/}" && pwd -P) || exit
 case $base in
   /) base= ;;
 esac
-abs=$base/${p##*/}
-case $abs in
-  "$HOME"/*) abs="~${abs#"$HOME"}" ;;
-esac
-printf "%s\n" "$abs" | sed "s/ /\\\\ /g"
+printf "%s\n" "$HOME" "$base/${p##*/}"
 '
 
 # Writes the clipboard to the local file `$1`
@@ -134,7 +141,18 @@ fi
 $resolve_path_sh
 cat > \"\$p\" || exit
 $print_path_sh" < "$tmp_dir/clipboard")
-  echo "$path"
+  remote_home=${path%%$'\n'*}
+  path=${path#*$'\n'}
+  if [[ $host_local == true ]]; then
+    # The way `c <path>` copies it on the host, i.e., with the home directory as `~` and spaces escaped, e.g., for `p -Hl <host>:<path> | c`
+    if [[ $path == "$remote_home"/* ]]; then
+      path="~${path#"$remote_home"}"
+    fi
+    echo "${path// /\\ }"
+  else
+    # The way `c -H` copies it
+    printf '%s:%q\n' "$hostname" "$path"
+  fi
 else
   path=$(sh -c "$resolve_path_sh"'
 printf "%s\n" "$p"' sh "$1" "$extension")
