@@ -75,6 +75,8 @@ endif
 if !has('nvim') && &term =~# '^\%(screen\|tmux\)'
   " Enable bracketed paste in `tmux`, Vim only enables it for `xterm` `TERM`s
   " (Neovim enables it everywhere)
+  " Without this, in a remote session with Vim in `tmux` and `<S-v>` won't do
+  " a bracketed paste
   let &t_BE = "\e[?2004h"
   let &t_BD = "\e[?2004l"
   exec "set t_PS=\e[200~"
