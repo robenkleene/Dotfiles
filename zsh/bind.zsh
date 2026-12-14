@@ -112,6 +112,14 @@ _delete_history_entry() {
     zle -M "No history file to delete from"
     return 1
   fi
+  # The file is read in place of this shell's history, so this shell's commands
+  # need to already be in it, which these options do by appending each command
+  # as it's run
+  if [[ ! -o inc_append_history && ! -o inc_append_history_time &&
+      ! -o share_history ]]; then
+    zle -M "Deleting history needs inc_append_history, inc_append_history_time, or share_history"
+    return 1
+  fi
   fc -p $HISTFILE $HISTSIZE $SAVEHIST
   # Add the entry to any pattern that's already set, rather than replacing it
   local HISTORY_IGNORE="(${HISTORY_IGNORE:+$HISTORY_IGNORE|}${(b)1})"
