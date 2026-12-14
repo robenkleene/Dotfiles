@@ -105,6 +105,11 @@ zle -N _system_copy_region_as_kill
 # since this one started, which writing this shell's history over it would
 # drop
 _delete_history_entry() {
+  # Without a history file, `fc -p` would take `$HISTSIZE` as the file name
+  if [[ -z $HISTFILE ]]; then
+    zle -M "No history file to delete from"
+    return 1
+  fi
   fc -p $HISTFILE $HISTSIZE $SAVEHIST
   local HISTORY_IGNORE="${(b)1}"
   fc -W
@@ -119,7 +124,7 @@ _delete_history_entry() {
 _fix_previous_command() {
   if (( HISTNO < HISTCMD )); then
     local previous="${history[$(( HISTNO - 1 ))]-}"
-    _delete_history_entry "$history[$HISTNO]"
+    _delete_history_entry "$history[$HISTNO]" || return
     # The reloaded history has new event numbers, so find the entry before the
     # deleted one by its text (`hist_ignore_all_dups` makes it unique)
     local -a matches=(${(k)history[(Re)$previous]})
@@ -134,9 +139,10 @@ _fix_previous_command() {
     return
   fi
   local -i last=${${(z)$(fc -l -1)}[1]}
-  BUFFER="$history[$last]"
+  local entry="$history[$last]"
+  _delete_history_entry "$entry" || return
+  BUFFER="$entry"
   CURSOR=$#BUFFER
-  _delete_history_entry "$BUFFER"
 }
 zle -N _fix_previous_command
 
