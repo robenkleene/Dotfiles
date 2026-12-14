@@ -100,6 +100,17 @@ _system_copy_region_as_kill() {
 }
 zle -N _system_copy_region_as_kill
 
+# Delete an entry from the history, both in this shell and in `$HISTFILE`
+# The file is read first, because it has the commands other shells have run
+# since this one started, which writing this shell's history over it would
+# drop
+_delete_history_entry() {
+  fc -p $HISTFILE $HISTSIZE $SAVEHIST
+  local HISTORY_IGNORE="${(b)1}"
+  fc -W
+  fc -p $HISTFILE $HISTSIZE $SAVEHIST
+}
+
 # Fetch the previous command for editing and delete it from history
 # Useful for fixing typos: press the binding, fix the command, hit enter
 # If a history entry has been recalled (e.g., with up arrow), delete that entry
@@ -107,15 +118,13 @@ zle -N _system_copy_region_as_kill
 # of entries
 _fix_previous_command() {
   if (( HISTNO < HISTCMD )); then
-    # Entries after the deleted one, to find the one before it once the history
-    # is reloaded with new event numbers
-    local -i after=$(( HISTCMD - 1 - HISTNO ))
-    local -i has_previous=${${history[$(( HISTNO - 1 ))]+1}:-0}
-    local HISTORY_IGNORE="${(b)history[$HISTNO]}"
-    fc -W
-    fc -p $HISTFILE $HISTSIZE $SAVEHIST
-    if (( has_previous )); then
-      HISTNO=$(( HISTCMD - 1 - after ))
+    local previous="${history[$(( HISTNO - 1 ))]-}"
+    _delete_history_entry "$history[$HISTNO]"
+    # The reloaded history has new event numbers, so find the entry before the
+    # deleted one by its text (`hist_ignore_all_dups` makes it unique)
+    local -a matches=(${(k)history[(Re)$previous]})
+    if [[ -n "$previous" ]] && (( $#matches )); then
+      HISTNO=${${(n)matches}[-1]}
     else
       # The deleted entry was the oldest, so return to an empty line
       HISTNO=$HISTCMD
@@ -124,12 +133,10 @@ _fix_previous_command() {
     CURSOR=$#BUFFER
     return
   fi
-  local prev_cmd="${(j:\n:)${(@f)$(fc -ln -1)}}"
-  BUFFER="$prev_cmd"
+  local -i last=${${(z)$(fc -l -1)}[1]}
+  BUFFER="$history[$last]"
   CURSOR=$#BUFFER
-  local HISTORY_IGNORE="${(b)$(fc -ln -1 -1)}"
-  fc -W
-  fc -p $HISTFILE $HISTSIZE $SAVEHIST
+  _delete_history_entry "$BUFFER"
 }
 zle -N _fix_previous_command
 
