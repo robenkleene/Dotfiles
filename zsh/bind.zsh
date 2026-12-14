@@ -104,6 +104,8 @@ zle -N _system_copy_region_as_kill
 # The file is read first, because it has the commands other shells have run
 # since this one started, which writing this shell's history over it would
 # drop
+# `HISTORY_IGNORE` only sees an entry's text, so this deletes every copy of the
+# line, which only matters with `hist_ignore_all_dups` off
 _delete_history_entry() {
   # Without a history file, `fc -p` would take `$HISTSIZE` as the file name
   if [[ -z $HISTFILE ]]; then
