@@ -124,15 +124,29 @@ _delete_history_entry() {
 # of entries
 _fix_previous_command() {
   if (( HISTNO < HISTCMD )); then
-    local previous="${history[$(( HISTNO - 1 ))]-}"
-    _delete_history_entry "$history[$HISTNO]" || return
-    # The reloaded history has new event numbers, so find the entry before the
-    # deleted one by its text (`hist_ignore_all_dups` makes it unique)
-    local -a matches=(${(k)history[(Re)$previous]})
+    local entry="$history[$HISTNO]"
+    # The entry to recall, skipping entries with the same text as the deleted
+    # one, which are deleted too
+    local -i event=$(( HISTNO - 1 ))
+    while (( ${+history[$event]} )) && [[ $history[$event] == "$entry" ]]; do
+      (( event-- ))
+    done
+    local previous="${history[$event]-}"
+    # The reloaded history has new event numbers, so the entry to recall is
+    # found by its text, and by how many copies of it come after it in case
+    # `hist_ignore_all_dups` is off
+    local -i later=0 other
+    for other in ${(k)history[(Re)$previous]}; do
+      (( other > event )) && (( later++ ))
+    done
+    _delete_history_entry "$entry" || return
+    local -a matches=(${(on)${(k)history[(Re)$previous]}})
     if [[ -n "$previous" ]] && (( $#matches )); then
-      HISTNO=${${(n)matches}[-1]}
+      local -i index=$(( $#matches - later ))
+      HISTNO=$matches[$(( index < 1 ? 1 : index ))]
     else
-      # The deleted entry was the oldest, so return to an empty line
+      # The deleted entry was the oldest (or the one before it is gone too,
+      # e.g., it matches `HISTORY_IGNORE`), so return to an empty line
       HISTNO=$HISTCMD
       BUFFER=
     fi
