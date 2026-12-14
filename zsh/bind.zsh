@@ -111,7 +111,8 @@ _delete_history_entry() {
     return 1
   fi
   fc -p $HISTFILE $HISTSIZE $SAVEHIST
-  local HISTORY_IGNORE="${(b)1}"
+  # Add the entry to any pattern that's already set, rather than replacing it
+  local HISTORY_IGNORE="(${HISTORY_IGNORE:+$HISTORY_IGNORE|}${(b)1})"
   fc -W
   fc -p $HISTFILE $HISTSIZE $SAVEHIST
 }
