@@ -14,7 +14,7 @@
 
 # Moving
 
-- `<prefix>.`: Move the current window to a session (session names can be tab completed)
+- `<prefix>.`: Move the current window to a session
 - `swap-window -t -1` / `swap-window -t +1`: Swap window left / right
 - `<prefix>C-o` / `rotate-window`: Rotate windows
 - `swap-window -s 3 -t 1`: Move window index 3 to a used index
