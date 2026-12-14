@@ -100,6 +100,19 @@ _system_copy_region_as_kill() {
 }
 zle -N _system_copy_region_as_kill
 
+# Pop a history list pushed with `fc -p` without writing it to `$HISTFILE`,
+# which popping does otherwise, and which would drop the commands other shells
+# have run since the list was read
+_pop_history_unsaved() {
+  # `fc -P` restores `$HISTFILE`
+  unset HISTFILE
+  fc -P
+}
+
+# Whether `_delete_history_entry` has pushed a history list that's still on the
+# history stack
+typeset -gi _history_deletion_pushed=0
+
 # Delete an entry from the history, both in this shell and in `$HISTFILE`
 # The file is read first, because it has the commands other shells have run
 # since this one started, which writing this shell's history over it would
@@ -120,11 +133,20 @@ _delete_history_entry() {
     zle -M "Deleting history needs inc_append_history, inc_append_history_time, or share_history"
     return 1
   fi
+  # `fc -p` is the only way to replace this shell's history, and it keeps the
+  # history it replaces on a stack, so pop the lists pushed here (the last
+  # deletion's included) to keep one extra copy of the history, rather than two
+  # more for each deletion
+  if (( _history_deletion_pushed )); then
+    _pop_history_unsaved
+  fi
   fc -p $HISTFILE $HISTSIZE $SAVEHIST
   # Add the entry to any pattern that's already set, rather than replacing it
   local HISTORY_IGNORE="(${HISTORY_IGNORE:+$HISTORY_IGNORE|}${(b)1})"
   fc -W
+  _pop_history_unsaved
   fc -p $HISTFILE $HISTSIZE $SAVEHIST
+  _history_deletion_pushed=1
 }
 
 # Fetch the previous command for editing and delete it from history
