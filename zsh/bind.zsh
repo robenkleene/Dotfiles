@@ -102,7 +102,28 @@ zle -N _system_copy_region_as_kill
 
 # Fetch the previous command for editing and delete it from history
 # Useful for fixing typos: press the binding, fix the command, hit enter
+# If a history entry has been recalled (e.g., with up arrow), delete that entry
+# instead and recall the one before it, so repeating the binding deletes a run
+# of entries
 _fix_previous_command() {
+  if (( HISTNO < HISTCMD )); then
+    # Entries after the deleted one, to find the one before it once the history
+    # is reloaded with new event numbers
+    local -i after=$(( HISTCMD - 1 - HISTNO ))
+    local -i has_previous=${${history[$(( HISTNO - 1 ))]+1}:-0}
+    local HISTORY_IGNORE="${(b)history[$HISTNO]}"
+    fc -W
+    fc -p $HISTFILE $HISTSIZE $SAVEHIST
+    if (( has_previous )); then
+      HISTNO=$(( HISTCMD - 1 - after ))
+    else
+      # The deleted entry was the oldest, so return to an empty line
+      HISTNO=$HISTCMD
+      BUFFER=
+    fi
+    CURSOR=$#BUFFER
+    return
+  fi
   local prev_cmd="${(j:\n:)${(@f)$(fc -ln -1)}}"
   BUFFER="$prev_cmd"
   CURSOR=$#BUFFER
