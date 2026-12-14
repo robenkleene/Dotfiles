@@ -62,6 +62,11 @@ if [[ -f "$HOME/.robenkleene" && -x "$settings_update" ]]; then
   "$settings_update"
 fi
 
+settings_templates="$HOME/Developer/Settings/Templates"
+if [[ -d "$settings_templates" ]]; then
+  safe_symlink "$settings_templates" "$HOME/Templates"
+fi
+
 # As a general rule, re-compile assets here if it's fast
 # E.g., `zsh` and script symlinks
 # And check-in compiled assets if it's slow
