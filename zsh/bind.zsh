@@ -100,103 +100,14 @@ _system_copy_region_as_kill() {
 }
 zle -N _system_copy_region_as_kill
 
-# History deletion
-# Deleting an entry removes only that instance of the line, whatever the
-# history options (e.g., `hist_ignore_all_dups` off keeps the line's other
-# instances), by removing its record from `$HISTFILE` and reloading the history
-# from the file. The file is edited rather than written from this shell's
-# history (`fc -W`), because the file also has the commands other shells have
-# run since this one started, which writing over it would drop.
-
-# Print how many entries after an event have the same text, which identifies
-# an instance of a line that's in the history more than once
-_history_later_count() {
-  local -i count=0 event
-  for event in ${(k)history[(Re)$history[$1]]}; do
-    (( event > $1 )) && (( count++ ))
-  done
-  print $count
-}
-
-# Print the event of the instance of a line with the given number of later
-# instances, or of the oldest instance if there are fewer
-_history_event() {
-  local -a events=(${(on)${(k)history[(Re)$1]}})
-  (( $#events )) || return 1
-  local -i index=$(( $#events - $2 ))
-  print $events[$(( index < 1 ? 1 : index ))]
-}
-
-# Print a line the way zsh writes it to `$HISTFILE` (e.g., non-ASCII
-# characters are metafied and a newline is a `\` ending the line), by having
-# zsh write it to a temporary file
-_history_file_form() {
-  emulate -L zsh
-  local HISTORY_IGNORE=
-  local tmp_dir
-  tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/rk-history-XXXXXX") || return
-  {
-    fc -p "$tmp_dir/history" 1 1
-    print -rs -- "$1"
-    fc -W
-    fc -P
-    local form="$(<"$tmp_dir/history")"
-    # Without the timestamp `extended_history` adds
-    print -rn -- "${form#: <->:<->;}"
-  } always {
-    rm -rf "$tmp_dir"
-  }
-}
-
-# Delete a record from `$HISTFILE`: the instance of a line (in its file form)
-# with the given number of later instances
-_delete_history_file_record() {
-  emulate -L zsh
-  local -a lines records
-  local line record=
-  lines=("${(@f)$(<$HISTFILE)}")
-  # A record continues onto the next line while a line ends in `\`
-  for line in "${lines[@]}"; do
-    record+=$line
-    if [[ $line == *\\ ]]; then
-      record+=$'\n'
-      continue
-    fi
-    records+=("$record")
-    record=
-  done
-  [[ -n $record ]] && records+=("$record")
-  local -i index count=0
-  for (( index = $#records; index > 0; index-- )); do
-    # Without the timestamp `extended_history` adds
-    if [[ ${records[index]#: <->:<->;} == "$1" ]]; then
-      (( count++ == $2 )) && break
-    fi
-  done
-  (( index )) || return
-  records[index]=()
-  local tmp_file
-  tmp_file=$(mktemp "$HISTFILE.XXXXXX") || return
-  if print -rl -- "${records[@]}" > "$tmp_file"; then
-    mv "$tmp_file" "$HISTFILE"
-  else
-    rm -f "$tmp_file"
-    return 1
-  fi
-}
-
-# Delete the entry at an event from the history, both in this shell and in
-# `$HISTFILE`
+# Delete an entry from the history, both in this shell and in `$HISTFILE`
+# The file is read first, because it has the commands other shells have run
+# since this one started, which writing this shell's history over it would
+# drop
 _delete_history_entry() {
-  if [[ -z $HISTFILE || ! -f $HISTFILE ]]; then
-    zle -M "No history file to delete from"
-    return 1
-  fi
-  local form
-  form=$(_history_file_form "$history[$1]") &&
-    _delete_history_file_record "$form" $(_history_later_count $1)
-  # Reload even if the line isn't in the file (e.g., it was left out by
-  # `hist_ignore_space`), which drops it from this shell's history
+  fc -p $HISTFILE $HISTSIZE $SAVEHIST
+  local HISTORY_IGNORE="${(b)1}"
+  fc -W
   fc -p $HISTFILE $HISTSIZE $SAVEHIST
 }
 
@@ -207,22 +118,13 @@ _delete_history_entry() {
 # of entries
 _fix_previous_command() {
   if (( HISTNO < HISTCMD )); then
-    local -i previous_event=$(( HISTNO - 1 ))
-    local -i has_previous=${+history[$previous_event]}
-    local previous="${history[$previous_event]-}"
-    local -i previous_later=0
-    if (( has_previous )); then
-      previous_later=$(_history_later_count $previous_event)
-      # The deleted entry won't be a later instance once it's gone
-      [[ $history[$HISTNO] == "$previous" ]] && (( previous_later-- ))
-    fi
-    _delete_history_entry $HISTNO || return
+    local previous="${history[$(( HISTNO - 1 ))]-}"
+    _delete_history_entry "$history[$HISTNO]"
     # The reloaded history has new event numbers, so find the entry before the
-    # deleted one by its text and how many instances of it come after it
-    local event
-    if (( has_previous )) &&
-        event=$(_history_event "$previous" $previous_later); then
-      HISTNO=$event
+    # deleted one by its text (`hist_ignore_all_dups` makes it unique)
+    local -a matches=(${(k)history[(Re)$previous]})
+    if [[ -n "$previous" ]] && (( $#matches )); then
+      HISTNO=${${(n)matches}[-1]}
     else
       # The deleted entry was the oldest, so return to an empty line
       HISTNO=$HISTCMD
@@ -234,7 +136,7 @@ _fix_previous_command() {
   local -i last=${${(z)$(fc -l -1)}[1]}
   BUFFER="$history[$last]"
   CURSOR=$#BUFFER
-  _delete_history_entry $last
+  _delete_history_entry "$BUFFER"
 }
 zle -N _fix_previous_command
 
