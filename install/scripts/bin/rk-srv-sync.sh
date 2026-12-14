@@ -179,6 +179,9 @@ cd "$HOME"
 # remote) but disables the `-r` from `-a`, so `-r` is needed to copy the
 # directories in the list recursively
 rsync_flags=(-arL --files-from=-)
+# Skip Python's bytecode caches, which turn up inside the recursively copied
+# directories (e.g., skill scripts)
+rsync_flags+=(--exclude=__pycache__ --exclude='*.pyc')
 if [[ "$verbose" = true ]]; then
     rsync_flags+=(-vv --itemize-changes)
 else
