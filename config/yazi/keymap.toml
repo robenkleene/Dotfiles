@@ -1,3 +1,25 @@
+# Stop at the first and last file instead of wrapping around (`arrow prev` and
+# `arrow next` wrap, a step of 1 doesn't)
+[[mgr.prepend_keymap]]
+on = "k"
+run = "arrow -1"
+desc = "Previous file"
+
+[[mgr.prepend_keymap]]
+on = "j"
+run = "arrow 1"
+desc = "Next file"
+
+[[mgr.prepend_keymap]]
+on = "<Up>"
+run = "arrow -1"
+desc = "Previous file"
+
+[[mgr.prepend_keymap]]
+on = "<Down>"
+run = "arrow 1"
+desc = "Next file"
+
 [[mgr.prepend_keymap]]
 on = "T"
 run = "plugin toggle-pane max-preview"
