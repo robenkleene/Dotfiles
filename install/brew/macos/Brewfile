@@ -54,6 +54,8 @@ brew 'ncdu'
 # HEAD for truecolor support
 # brew 'mosh', args: ['HEAD']
 brew 'yt-dlp'
+# Flash QMK firmware onto keyboards with a DFU bootloader, e.g., the ZSA Voyager
+brew 'dfu-util'
 # VR
 # Use another install method
 # brew 'scrcpy'
