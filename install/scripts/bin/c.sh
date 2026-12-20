@@ -32,6 +32,13 @@ while getopts "Hh" option; do
 done
 shift $((OPTIND - 1))
 
+for arg in "$@"; do
+  if [[ ! -e $arg ]]; then
+    echo "$arg does not exist" >&2
+    exit 1
+  fi
+done
+
 if [[ $host == true ]]; then
   # Default to the current directory, since host format only makes sense for
   # paths
